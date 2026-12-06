@@ -776,6 +776,9 @@ int runMetalApp(const MetalAppOptions& options) {
             gpuTrees[tree.prototypeIndex].push_back(gpuTree);
         }
         GrassFieldSettings grassSettings;
+        grassSettings.radiusMeters = 38.0F;
+        grassSettings.cellMeters = 0.45F;
+        grassSettings.bladesPerSquareMeter = 16.0F;
         GrassField grassField = buildGrassField(
             simulation.world(), simulation.camera(), grassSettings);
         constexpr NSUInteger grassCapacity = 200000;
@@ -1182,7 +1185,7 @@ int runMetalApp(const MetalAppOptions& options) {
                     [encoder setFragmentTexture:shadowTexture atIndex:1];
                     [encoder drawPrimitives:MTLPrimitiveTypeTriangle
                                 vertexStart:0
-                                vertexCount:12
+                                vertexCount:18
                               instanceCount:grassInstanceCount];
                 }
 

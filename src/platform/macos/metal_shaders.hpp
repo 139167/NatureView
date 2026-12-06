@@ -383,7 +383,7 @@ float3 skyRadiance(
     float3 color = skyDome(ray, sunDirection, daylight, cloud);
 
     float solar = saturate(dot(ray, sunDirection));
-    float disk = smoothstep(0.9992, 0.99975, solar) * 6.0;
+    float disk = smoothstep(0.99965, 0.99988, solar) * 2.2;
     color += float3(1.0, 0.67, 0.34) * disk * daylight;
 
     float night = 1.0 - daylight;
@@ -834,30 +834,38 @@ vertex GrassOut grassVertex(
     constant Uniforms& uniforms [[buffer(1)]])
 {
     const GrassInstance data = instances[instanceID];
-    const uint triangle = vertexID / 3U;
-    const uint corner = vertexID % 3U;
-    const uint segment = triangle / 2U;
-    const uint triangleInSegment = triangle % 2U;
+    // One instance is a tuft of three blades fanned around the base.
+    const uint bladeIndex = vertexID / 6U;
+    const uint localVertex = vertexID % 6U;
+    const uint triangle = localVertex / 3U;
+    const uint corner = localVertex % 3U;
 
     // Quad corners: 0 = bottom-left, 1 = bottom-right, 2 = top-left, 3 = top-right.
     uint localCorner;
-    if (triangleInSegment == 0U) {
+    if (triangle == 0U) {
         localCorner = corner == 0U ? 0U : (corner == 1U ? 1U : 2U);
     } else {
         localCorner = corner == 0U ? 1U : (corner == 1U ? 3U : 2U);
     }
-    const float segmentStart = static_cast<float>(segment) * 0.5;
-    const float segmentEnd = static_cast<float>(segment + 1U) * 0.5;
-    const float v = localCorner >= 2U ? segmentEnd : segmentStart;
+    const float v = localCorner >= 2U ? 1.0 : 0.0;
     const float side = (localCorner == 1U || localCorner == 3U) ? 1.0 : -1.0;
 
-    const float height = data.positionHeight.w;
-    const float width = data.parameters.x;
-    const float yaw = data.parameters.y;
+    const float bladeRank = static_cast<float>(bladeIndex);
+    const float height =
+        data.positionHeight.w * (1.0 - bladeRank * 0.16);
+    const float width =
+        data.parameters.x * (1.0 - bladeRank * 0.12);
+    const float yaw =
+        data.parameters.y + bladeRank * 2.0943951 +
+        data.colorParameters.y;
     const float lean = data.parameters.z;
-    const float phase = data.parameters.w;
+    const float phase = data.parameters.w + bladeRank * 1.7;
 
     const float3 base = data.positionHeight.xyz;
+    const float2 tuftOffset = float2(
+        cos(data.parameters.y + bladeRank * 2.4),
+        sin(data.parameters.y + bladeRank * 2.4)) *
+        (0.025 + bladeRank * 0.012);
     const float3 right = float3(cos(yaw), 0.0, sin(yaw));
     const float3 up = float3(0.0, 1.0, 0.0);
 
@@ -873,7 +881,8 @@ vertex GrassOut grassVertex(
 
     const float taper = 1.0 - 0.92 * v;
     const float3 position =
-        base + up * (height * v) + right * (side * width * 0.5 * taper) +
+        base + float3(tuftOffset.x, 0.0, tuftOffset.y) +
+        up * (height * v) + right * (side * width * 0.5 * taper) +
         windOffset;
     // A drooping tip curls slightly against the wind.
     const float3 tipDroop = float3(0.0, -0.05 * height, 0.0) * v * v;

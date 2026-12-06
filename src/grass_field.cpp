@@ -103,9 +103,10 @@ GrassField buildGrassField(
             const float meadow = meadowNoise.fbm(
                 x * 0.0125F, z * 0.0125F, 3);
             const float edgeFade =
-                smoothstep(radius, radius * 0.72F, distance);
+                smoothstep(radius, radius * 0.88F, distance);
             const float density = settings.bladesPerSquareMeter *
-                                  (0.45F + 0.75F * meadow) * edgeFade;
+                                  (0.35F + 0.90F * clamp(0.5F + 0.5F * meadow, 0.0F, 1.0F)) *
+                                  edgeFade;
             const float expected = density * cell * cell;
             const float fraction = unitHash(cellSeed ^ 0x11ULL);
             int bladeCount = static_cast<int>(expected);
@@ -171,14 +172,14 @@ GrassField buildGrassField(
                 }
 
                 const float bladeHeight =
-                    (0.20F + unitHash(bladeSeed ^ 0x33ULL) * 0.42F) * edgeFade;
+                    (0.10F + unitHash(bladeSeed ^ 0x33ULL) * 0.26F) * edgeFade;
                 if (bladeHeight < 0.02F) {
                     continue;
                 }
                 field.blades.push_back({
                     {px, groundHeight - 0.02F, pz},
                     bladeHeight,
-                    0.014F + unitHash(bladeSeed ^ 0x44ULL) * 0.016F,
+                    0.016F + unitHash(bladeSeed ^ 0x44ULL) * 0.018F,
                     unitHash(bladeSeed ^ 0x55ULL) * 2.0F * kPi,
                     0.18F + unitHash(bladeSeed ^ 0x66ULL) * 0.55F,
                     unitHash(bladeSeed ^ 0x77ULL) * 2.0F * kPi,
