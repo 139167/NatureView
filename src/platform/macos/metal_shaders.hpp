@@ -1387,9 +1387,10 @@ vertex GrassCardOut grassCardVertex(
     const float3 faceNormal = float3(-sin(angle), 0.0, cos(angle));
     out.normal = normalize(faceNormal * 0.55 + up * 0.85);
     const float variation = data.colorParameters.x;
+    // Blades range from deep green to dry straw so the field breaks up.
     out.tint = mix(
-        float3(0.82, 0.92, 0.72),
-        float3(1.10, 1.05, 0.82),
+        float3(0.74, 0.84, 0.52),
+        float3(1.10, 1.04, 0.70),
         variation);
     return out;
 }
@@ -1459,8 +1460,9 @@ fragment float4 grassCardFragment(
         skyAmbient(normal, sunDirection, daylight, cloudCover) * 0.95;
     const float3 direct = sunRadiance(sunDirection, cloudCover) *
         (diffuse * mix(0.18, 1.0, visibility) + backlight * 0.45);
-    float3 color = texel.rgb * in.tint * (ambient + direct);
-    color += texel.rgb * in.tint * backlight * 0.45;
+    const float3 albedo = texel.rgb * in.tint * 0.48;
+    float3 color = albedo * (ambient + direct);
+    color += albedo * backlight * 0.45;
     color = aerialPerspective(
         color,
         in.worldPosition,

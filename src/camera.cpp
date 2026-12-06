@@ -15,7 +15,7 @@ HeroCameraPath::HeroCameraPath(const WorldDefinition& world) {
 
     for (int index = 0; index < pointCount; ++index) {
         const float z = firstZ + static_cast<float>(index) * spacing;
-        const float x = world.riverXAt(z) + 29.0F + 2.0F * std::sin(z * 0.0041F);
+        const float x = world.riverXAt(z) + 36.0F + 2.0F * std::sin(z * 0.0041F);
         const float y = world.sampleHeight(x, z) + 1.60F;
         points_.push_back({x, y, z});
     }

@@ -136,8 +136,9 @@ GrassField buildGrassField(
                     std::abs(px - world.riverXAt(pz));
                 // Keep the gravel bank clear: grass starts a few metres
                 // beyond the waterline.
+                // The gravel bar occupies the first ~12 m; grass starts past it.
                 if (riverDistance <
-                    world.riverHalfWidthAt(pz) + 5.5F) {
+                    world.riverHalfWidthAt(pz) + 12.5F) {
                     continue;
                 }
                 if (groundHeight < world.riverHeightAt(pz) + 0.20F) {
@@ -174,7 +175,7 @@ GrassField buildGrassField(
                 }
 
                 const float bladeHeight =
-                    (0.10F + unitHash(bladeSeed ^ 0x33ULL) * 0.26F) * edgeFade;
+                    (0.13F + unitHash(bladeSeed ^ 0x33ULL) * 0.22F) * edgeFade;
                 if (bladeHeight < 0.02F) {
                     continue;
                 }
