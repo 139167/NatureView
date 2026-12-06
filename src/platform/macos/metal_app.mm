@@ -264,7 +264,7 @@ FrameUniforms frameUniforms(
     const Matrix4 lightProjection =
         orthographic(-1600.0F, 1600.0F, -1600.0F, 1600.0F, 1.0F, 7000.0F);
     uniforms.lightViewProjection = multiply(lightProjection, lightView);
-    uniforms.shadowSettings[0] = 1.0F / 2048.0F;
+    uniforms.shadowSettings[0] = 1.0F / 1024.0F;
     uniforms.shadowSettings[1] = 0.0015F;
     uniforms.shadowSettings[2] = 1.0F;
     uniforms.shadowSettings[3] = 1.0F;
@@ -522,7 +522,7 @@ id<MTLDepthStencilState> createDepthState(id<MTLDevice> device, bool writeDepth)
 }
 
 id<MTLTexture> createShadowTexture(id<MTLDevice> device) {
-    constexpr NSUInteger shadowSize = 2048;
+    constexpr NSUInteger shadowSize = 1024;
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                      width:shadowSize

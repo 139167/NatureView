@@ -1272,15 +1272,15 @@ fragment float4 terrainFragment(
                 uniforms.shadowSettings.y * (1.0 + (1.0 - normal.y) * 2.0);
             float reference = lightNdc.z - depthBias;
             float visibleSamples = 0.0;
-            for (int y = -2; y <= 2; ++y) {
-                for (int x = -2; x <= 2; ++x) {
+            for (int y = -1; y <= 1; ++y) {
+                for (int x = -1; x <= 1; ++x) {
                     visibleSamples += shadowMap.sample_compare(
                         shadowSampler,
                         shadowUv + float2(x, y) * texel,
                         reference);
                 }
             }
-            shadowVisibility = visibleSamples / 25.0;
+            shadowVisibility = visibleSamples / 9.0;
         }
         float diffuse = saturate(dot(normal, sunDirection));
         diffuse *= cloudShadowVisibility(
@@ -1482,8 +1482,15 @@ fragment float4 terrainFragment(
         // lumpy conifer canopy. Shading it here keeps distant ridges reading
         // as forest instead of a green felt dotted with individual trees.
         float canopyNoise = fbm(ground * 0.055 + float2(17.3, 4.9));
+        // Break the belt into stand-sized patches so the slopes stop reading
+        // as a painted stripe.
+        float standPatch = smoothstep(
+            0.30,
+            0.68,
+            fbm(ground * 0.0034 + float2(11.2, 5.7)));
         float canopyAmount =
-            forestBand * smoothstep(0.50, 0.70, normal.y) * (1.0 - rock);
+            forestBand * standPatch * smoothstep(0.50, 0.70, normal.y) *
+            (1.0 - rock);
         float3 canopyColor = mix(
             float3(0.014, 0.030, 0.012),
             float3(0.040, 0.064, 0.022),
@@ -1593,8 +1600,8 @@ fragment float4 terrainFragment(
                 uniforms.shadowSettings.y * (1.0 + (1.0 - normal.y) * 2.0);
             float reference = lightNdc.z - depthBias;
             float visibleSamples = 0.0;
-            for (int y = -2; y <= 2; ++y) {
-                for (int x = -2; x <= 2; ++x) {
+            for (int y = -1; y <= 1; ++y) {
+                for (int x = -1; x <= 1; ++x) {
                     float2 offset = float2(x, y) * texel;
                     visibleSamples += shadowMap.sample_compare(
                         shadowSampler,
@@ -1602,7 +1609,7 @@ fragment float4 terrainFragment(
                         reference);
                 }
             }
-            shadowVisibility = visibleSamples / 25.0;
+            shadowVisibility = visibleSamples / 9.0;
         }
         float directVisibility = mix(0.12, 1.0, shadowVisibility);
         color *= ambient +
