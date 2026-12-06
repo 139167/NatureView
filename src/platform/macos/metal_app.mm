@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <stdexcept>
@@ -504,24 +505,54 @@ id<MTLTexture> createShadowTexture(id<MTLDevice> device) {
     return [device newTextureWithDescriptor:descriptor];
 }
 
+std::filesystem::path resolveAssetDirectory() {
+    if (const char* override = std::getenv("NATUREVIEW_ASSET_DIR")) {
+        if (*override != '\0') {
+            return std::filesystem::path(override);
+        }
+    }
+    @autoreleasepool {
+        NSString* executable = [[NSBundle mainBundle] executablePath];
+        if (executable != nil) {
+            const std::filesystem::path bundleAssets =
+                std::filesystem::path([executable UTF8String])
+                    .parent_path()
+                    .parent_path() /
+                "assets";
+            if (std::filesystem::exists(bundleAssets / "materials/runtime")) {
+                return bundleAssets;
+            }
+        }
+    }
+    return std::filesystem::path(NATUREVIEW_ASSET_DIR);
+}
+
 id<MTLTexture> createMaterialTexture(
     id<MTLDevice> device,
+    id<MTLCommandQueue> commandQueue,
     const Texture2DRgba8& source,
     MTLPixelFormat format) {
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:format
                                      width:source.width
                                     height:source.height
-                                 mipmapped:NO];
+                                 mipmapped:YES];
     descriptor.usage = MTLTextureUsageShaderRead;
     descriptor.storageMode = MTLStorageModeShared;
     id<MTLTexture> texture = [device newTextureWithDescriptor:descriptor];
-    if (texture != nil) {
-        [texture replaceRegion:MTLRegionMake2D(0, 0, source.width, source.height)
-                   mipmapLevel:0
-                     withBytes:source.pixels.data()
-                   bytesPerRow:source.width * 4];
+    if (texture == nil) {
+        return nil;
     }
+    [texture replaceRegion:MTLRegionMake2D(0, 0, source.width, source.height)
+               mipmapLevel:0
+                 withBytes:source.pixels.data()
+               bytesPerRow:source.width * 4];
+    id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
+    id<MTLBlitCommandEncoder> blit = [commandBuffer blitCommandEncoder];
+    [blit generateMipmapsForTexture:texture];
+    [blit endEncoding];
+    [commandBuffer commit];
+    [commandBuffer waitUntilCompleted];
     return texture;
 }
 
@@ -654,8 +685,7 @@ int runMetalApp(const MetalAppOptions& options) {
                   << simulation.environment().sunAzimuthRadians
                   << " rad\n";
         MaterialTextureSet materialTextures = loadMaterialTextureSet(
-            std::filesystem::path(NATUREVIEW_ASSET_DIR) /
-            "materials/runtime");
+            resolveAssetDirectory() / "materials/runtime");
         if (materialTextures.grass.pixels.empty() ||
             materialTextures.rock.pixels.empty() ||
             materialTextures.bark.pixels.empty()) {
@@ -665,31 +695,37 @@ int runMetalApp(const MetalAppOptions& options) {
         id<MTLTexture> grassTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.grass,
                 MTLPixelFormatRGBA8Unorm_sRGB);
         id<MTLTexture> grassNormalTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.grassNormal,
                 MTLPixelFormatRGBA8Unorm);
         id<MTLTexture> rockTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.rock,
                 MTLPixelFormatRGBA8Unorm_sRGB);
         id<MTLTexture> rockNormalTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.rockNormal,
                 MTLPixelFormatRGBA8Unorm);
         id<MTLTexture> barkTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.bark,
                 MTLPixelFormatRGBA8Unorm_sRGB);
         id<MTLTexture> barkNormalTexture =
             createMaterialTexture(
                 device,
+                commandQueue,
                 materialTextures.barkNormal,
                 MTLPixelFormatRGBA8Unorm);
         if (grassTexture == nil || grassNormalTexture == nil ||

@@ -844,7 +844,9 @@ fragment float4 terrainFragment(
         constexpr sampler materialSampler(
             coord::normalized,
             address::repeat,
-            filter::linear);
+            filter::linear,
+            mip_filter::linear,
+            max_anisotropy(8));
         float2 barkUv = float2(
             dot(in.worldPosition.xz, float2(0.75, 0.66)) * 0.12,
             in.worldPosition.y * 0.16);
@@ -1090,7 +1092,9 @@ fragment float4 terrainFragment(
         constexpr sampler materialSampler(
             coord::normalized,
             address::repeat,
-            filter::linear);
+            filter::linear,
+            mip_filter::linear,
+            max_anisotropy(8));
         float materialDetailFade =
             1.0 - smoothstep(45.0, 520.0, distanceToCamera);
         float grassTexel = grassTexture.sample(
