@@ -1098,11 +1098,13 @@ fragment float4 terrainFragment(
             in.uv.x * 7.0 + 4.0,
             in.uv.y * 190.0 - time * 0.62);
         float slopeX =
-            cos(flowA.x * 1.3 + flowA.y) * 0.080 +
-            cos(flowB.y * 1.7 - flowB.x) * 0.120;
+            cos(flowA.x * 1.3 + flowA.y) * 0.155 +
+            cos(flowB.y * 1.7 - flowB.x) * 0.230 +
+            cos(flowA.y * 3.1 + flowA.x * 0.7) * 0.055;
         float slopeZ =
-            sin(flowA.y * 1.6 - flowA.x) * 0.150 +
-            sin(flowB.x * 1.2 + flowB.y) * 0.220;
+            sin(flowA.y * 1.6 - flowA.x) * 0.290 +
+            sin(flowB.x * 1.2 + flowB.y) * 0.430 +
+            sin(flowB.y * 2.7 - flowB.x * 1.3) * 0.075;
         float footprint = max(
             max(fwidth(flowA.x), fwidth(flowA.y)),
             max(fwidth(flowB.x), fwidth(flowB.y)));
@@ -1173,19 +1175,24 @@ fragment float4 terrainFragment(
             transmitted,
             0.24 + depthVariation * 0.36);
         float reflectionAmount =
-            (0.06 + fresnel * 0.62) *
+            (0.05 + fresnel * 0.58) *
             (0.65 + absorption * 0.35);
-        color = mix(water, reflection, saturate(reflectionAmount));
+        color = mix(
+            water,
+            reflection * float3(0.84, 0.91, 0.95),
+            saturate(reflectionAmount));
 
-        float glint = pow(saturate(dot(reflected, sunDirection)), 260.0);
-        color += float3(1.0, 0.78, 0.46) * glint * 2.2;
+        float glint = pow(saturate(dot(reflected, sunDirection)), 320.0);
+        color += float3(1.0, 0.82, 0.55) * glint * 1.3;
 
         float foamNoise = valueNoise(float2(
             in.uv.x * 22.0,
             in.uv.y * 330.0 - time * 1.8));
         float foamBand =
-            smoothstep(0.90, 0.995, edge) * (0.15 + foamNoise * 0.55);
-        color = mix(color, float3(0.44, 0.48, 0.45), foamBand * 0.30);
+            smoothstep(0.955, 0.998, edge) *
+            (0.10 + foamNoise * 0.55) *
+            smoothstep(0.40, 0.80, foamNoise);
+        color = mix(color, float3(0.50, 0.54, 0.52), foamBand * 0.22);
     } else {
         float3 normal = normalize(in.normal);
         float2 ground = in.worldPosition.xz;
@@ -1229,8 +1236,8 @@ fragment float4 terrainFragment(
         float rock = saturate(cliff * 0.92 + alpineBand * 0.92 +
                               smoothstep(0.62, 0.88, meso) * 0.18 +
                               scree * 0.22);
-        float3 lush = float3(0.055, 0.098, 0.024);
-        float3 dry = float3(0.140, 0.130, 0.056);
+        float3 lush = float3(0.046, 0.082, 0.020);
+        float3 dry = float3(0.118, 0.108, 0.046);
         float3 vegetation = mix(
             lush,
             dry,
@@ -1244,6 +1251,10 @@ fragment float4 terrainFragment(
             soil,
             smoothstep(0.52, 0.88, meso + fine * 0.12) * 0.42);
         vegetation *= 0.86 + fine * 0.22 + micro * 0.06;
+        // Fine mottling at sub-metre scale keeps the meadow from reading as
+        // one flat carpet in the near field.
+        float nearMottle = valueNoise(ground * 0.85 + float2(13.7, 5.1));
+        vegetation *= 0.90 + nearMottle * 0.20;
         vegetation *= 1.0 - wetness * 0.18;
 
         // Between the meadow and the alpine zone the slopes carry a dark,

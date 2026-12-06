@@ -827,7 +827,9 @@ int runMetalApp(const MetalAppOptions& options) {
                       options:MTLResourceStorageModeShared];
         const std::array<const RenderMesh*, 4> treePrototypes = {
             &vegetation.prototypes[0],
-            &vegetation.prototypes[1],
+            // The detailed broadleaf cards read poorly at close range, so the
+            // near slot uses the silhouette until broadleaf geometry is rebuilt.
+            &vegetation.distantPrototypes[1],
             &vegetation.distantPrototypes[0],
             &vegetation.distantPrototypes[1],
         };
