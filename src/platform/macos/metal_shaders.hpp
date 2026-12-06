@@ -1338,6 +1338,8 @@ struct GrassCardOut {
     float3 worldPosition;
     float3 normal;
     float3 tint;
+    float atlasIndex;
+    float flip;
 };
 
 // Alpha-cutout grass clumps: three crossed quads per instance, sharing the
@@ -1416,7 +1418,10 @@ fragment float4 grassCardFragment(
         mip_filter::linear,
         lod_clamp(0.0, 3.0),
         max_anisotropy(4));
-    const float4 texel = grassTexture.sample(cardSampler, in.uv);
+    const float u = in.flip > 0.5 ? 1.0 - in.uv.x : in.uv.x;
+    const float2 atlasUv =
+        float2((u + in.atlasIndex) / 3.0, in.uv.y);
+    const float4 texel = grassTexture.sample(cardSampler, atlasUv);
     if (texel.a < 0.38) {
         discard_fragment();
     }

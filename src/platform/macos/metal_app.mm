@@ -975,8 +975,16 @@ int runMetalApp(const MetalAppOptions& options) {
                 destination[index].parameters[2] = blade.lean;
                 destination[index].parameters[3] = blade.phase;
                 destination[index].colorParameters[0] = blade.colorVariant;
-                destination[index].colorParameters[1] = 0.0F;
-                destination[index].colorParameters[2] = 0.0F;
+                const float hash = std::abs(std::sin(
+                    blade.position.x * 12.9898F +
+                    blade.position.z * 78.233F) * 43758.5453F);
+                const float fraction = hash - std::floor(hash);
+                destination[index].colorParameters[1] =
+                    std::floor(fraction * 3.0F);
+                destination[index].colorParameters[2] =
+                    (fraction - std::floor(fraction * 3.0F) / 3.0F) > 0.5F
+                        ? 1.0F
+                        : 0.0F;
                 destination[index].colorParameters[3] = 0.0F;
             }
             return count;
