@@ -1356,7 +1356,7 @@ vertex GrassCardOut grassCardVertex(
 
     const float3 base = data.positionHeight.xyz;
     const float height = data.positionHeight.w;
-    const float width = height * 1.26;
+    const float width = height * 1.33;
     const float phase = data.parameters.w;
     const float angle =
         data.parameters.y + static_cast<float>(quad) * 1.04719755;
@@ -1389,8 +1389,8 @@ vertex GrassCardOut grassCardVertex(
     const float variation = data.colorParameters.x;
     // Blades range from deep green to dry straw so the field breaks up.
     out.tint = mix(
-        float3(0.74, 0.84, 0.52),
-        float3(1.10, 1.04, 0.70),
+        float3(0.46, 0.56, 0.34),
+        float3(0.80, 0.80, 0.46),
         variation);
     return out;
 }
@@ -1460,7 +1460,10 @@ fragment float4 grassCardFragment(
         skyAmbient(normal, sunDirection, daylight, cloudCover) * 0.95;
     const float3 direct = sunRadiance(sunDirection, cloudCover) *
         (diffuse * mix(0.18, 1.0, visibility) + backlight * 0.45);
-    const float3 albedo = texel.rgb * in.tint * 0.48;
+    float3 albedo = texel.rgb * in.tint * 0.42;
+    // Meadow grass is far less saturated than raw blade photos suggest.
+    const float bladeLuma = dot(albedo, float3(0.30, 0.59, 0.11));
+    albedo = mix(albedo, bladeLuma * float3(0.92, 0.94, 0.84), 0.45);
     float3 color = albedo * (ambient + direct);
     color += albedo * backlight * 0.45;
     color = aerialPerspective(
