@@ -298,7 +298,7 @@ float3 sunRadiance(float3 sunDirection, float haze)
 {
     float airMass = 1.0 / max(sunDirection.y + 0.05, 0.05);
     float3 transmittance =
-        exp(-float3(0.055, 0.135, 0.320) * airMass * (1.0 + haze * 0.35));
+        exp(-float3(0.050, 0.120, 0.270) * airMass * (1.0 + haze * 0.35));
     return transmittance * 3.0;
 }
 
@@ -314,24 +314,33 @@ float3 skyDome(
     float sunElevation = asin(clamp(sunDirection.y, -1.0, 1.0));
     float golden = 1.0 - smoothstep(0.09, 0.52, sunElevation);
 
-    float3 zenith = mix(
-        float3(0.030, 0.080, 0.220),
-        float3(0.060, 0.095, 0.220),
-        golden);
-    float3 horizon = mix(
-        float3(0.300, 0.390, 0.520),
-        float3(0.560, 0.420, 0.290),
-        golden);
-    float3 color = mix(horizon, zenith, pow(height, mix(0.60, 0.34, golden)));
+    const float3 rayDirection = normalize(ray);
+    const float2 horizontal =
+        normalize(rayDirection.xz + float2(0.0001, 0.0001));
+    const float2 sunHorizontal =
+        normalize(sunDirection.xz + float2(0.0001, 0.0001));
+    const float sunSide = saturate(dot(horizontal, sunHorizontal) * 0.5 + 0.5);
+    // Only the sun side of the horizon turns warm; the anti-solar half stays
+    // blue so the dome keeps the colour separation a real sky has.
+    const float horizonWarm = golden * pow(sunSide, 2.5);
 
-    float3 rayDirection = normalize(ray);
+    const float3 zenith = mix(
+        float3(0.020, 0.058, 0.185),
+        float3(0.045, 0.080, 0.195),
+        golden);
+    const float3 horizon = mix(
+        float3(0.270, 0.375, 0.520),
+        float3(0.640, 0.430, 0.240),
+        horizonWarm);
+    float3 color = mix(horizon, zenith, pow(height, mix(0.62, 0.36, golden)));
+
     float towardsSun = saturate(dot(rayDirection, sunDirection));
-    color += horizon * golden * pow(towardsSun, 3.0) * 0.55;
+    color += horizon * horizonWarm * pow(towardsSun, 3.0) * 0.55;
     color += float3(1.0, 0.74, 0.44) * pow(towardsSun, 14.0) * 0.20 * golden;
     color *= mix(0.015, 1.0, daylight);
 
-    float3 overcast = float3(0.30, 0.32, 0.335) * max(daylight, 0.03);
-    return mix(color, overcast, cloud * 0.30);
+    const float3 overcast = float3(0.30, 0.32, 0.335) * max(daylight, 0.03);
+    return mix(color, overcast, cloud * 0.16);
 }
 
 // Hemispherical ambient light: sky above, warm ground bounce below.
@@ -349,7 +358,7 @@ float3 skyAmbient(
         cloud);
     float3 bounce = float3(0.10, 0.085, 0.055) *
                     sunRadiance(sunDirection, 0.6) * 0.30;
-    return mix(bounce, sky, up) * 2.2;
+    return mix(bounce, sky, up) * 3.0;
 }
 
 // Aerial perspective with height falloff, blended toward the sky colour in
@@ -461,7 +470,9 @@ float3 skyRadiance(
 
     float cloudPlaneScale = min(0.85 / max(ray.y, 0.08), 12.0);
     float2 cloudPlane = ray.xz * cloudPlaneScale;
-    float cloudLayer = cloudDensity(cloudPlane * 0.32, time, cloud);
+    float cloudField = cloudDensity(cloudPlane * 0.32, time, cloud);
+    // Keep clouds broken into shapes instead of a uniform veil.
+    float cloudLayer = smoothstep(0.30, 0.85, cloudField);
     float cloudLayerFade =
         smoothstep(0.045, 0.13, ray.y) *
         (1.0 - smoothstep(0.68, 0.94, ray.y));
@@ -480,7 +491,7 @@ float3 skyRadiance(
         pow(saturate(dot(ray, sunDirection)), 7.0) * daylight;
     cloudColor += float3(1.0, 0.70, 0.42) * cloudSunScatter * 0.48;
     cloudColor *= 0.68 + cloudLayer * 0.32;
-    color = mix(color, cloudColor, cloudLayer * 0.80);
+    color = mix(color, cloudColor, cloudLayer * 0.70);
     return color;
 }
 
@@ -972,7 +983,7 @@ struct TreeBillboardOut {
     float4 position [[position]];
     float2 uv;
     float3 worldPosition;
-    float travelled;
+    float atlasIndex;
 };
 
 vertex TreeBillboardOut treeBillboardVertex(
@@ -1023,7 +1034,8 @@ vertex TreeBillboardOut treeBillboardVertex(
     out.position = uniforms.viewProjection * float4(position, 1.0);
     out.worldPosition = position;
     out.uv = float2(corner.x, 1.0 - corner.y);
-    out.travelled = 0.0;
+    // Three scanned firs share one atlas; the instance variant picks a slot.
+    out.atlasIndex = floor(saturate(instance.parameters.w) * 3.0);
     return out;
 }
 
@@ -1038,9 +1050,12 @@ fragment float4 treeBillboardFragment(
         address::clamp_to_edge,
         filter::linear,
         mip_filter::linear,
+        lod_clamp(0.0, 3.5),
         max_anisotropy(4));
-    const float4 texel = treeTexture.sample(treeSampler, in.uv);
-    if (texel.a < 0.35) {
+    const float2 atlasUv =
+        float2((in.uv.x + in.atlasIndex) / 3.0, in.uv.y);
+    const float4 texel = treeTexture.sample(treeSampler, atlasUv);
+    if (texel.a < 0.30) {
         discard_fragment();
     }
 
@@ -1091,11 +1106,14 @@ fragment float4 treeBillboardFragment(
     const float3 ambient = skyAmbient(normal, sunDirection, daylight, cloudCover);
     const float3 direct = sunRadiance(sunDirection, cloudCover) *
         (diffuse * mix(0.16, 1.0, visibility) + backlight * 0.55);
+    const float variation =
+        0.5 + 0.5 * sin(in.worldPosition.x * 0.071 + in.worldPosition.z * 0.053);
     const float3 tint = mix(
-        float3(0.88, 0.93, 0.86),
-        float3(1.08, 1.02, 0.92),
-        0.5 + 0.5 * sin(in.worldPosition.x * 0.03 + in.worldPosition.z * 0.02));
-    float3 color = texel.rgb * tint * (ambient + direct);
+        float3(0.72, 0.86, 0.74),
+        float3(0.98, 1.02, 0.86),
+        variation);
+    const float3 albedo = texel.rgb * tint * 0.42;
+    float3 color = albedo * (ambient + direct);
     color = aerialPerspective(
         color,
         in.worldPosition,
@@ -1374,8 +1392,8 @@ fragment float4 terrainFragment(
         float rock = saturate(cliff * 0.92 + alpineBand * 0.92 +
                               smoothstep(0.62, 0.88, meso) * 0.18 +
                               scree * 0.22);
-        float3 lush = float3(0.046, 0.082, 0.020);
-        float3 dry = float3(0.118, 0.108, 0.046);
+        float3 lush = float3(0.038, 0.076, 0.024);
+        float3 dry = float3(0.104, 0.098, 0.050);
         float3 vegetation = mix(
             lush,
             dry,
