@@ -506,9 +506,10 @@ id<MTLTexture> createShadowTexture(id<MTLDevice> device) {
 
 id<MTLTexture> createMaterialTexture(
     id<MTLDevice> device,
-    const Texture2DRgba8& source) {
+    const Texture2DRgba8& source,
+    MTLPixelFormat format) {
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
-        texture2DDescriptorWithPixelFormat:MTLPixelFormatRGBA8Unorm
+        texture2DDescriptorWithPixelFormat:format
                                      width:source.width
                                     height:source.height
                                  mipmapped:NO];
@@ -646,16 +647,54 @@ int runMetalApp(const MetalAppOptions& options) {
             return 1;
         }
 
-        NatureSimulation simulation(options.seed);
-        const MaterialTextureSet materialTextures =
-            generateMaterialTextures(options.seed, 256);
+        NatureSimulation simulation(options.seed, options.solarTimeSeconds);
+        std::cerr << "Sun elevation: "
+                  << simulation.environment().sunElevationDegrees
+                  << " deg, azimuth: "
+                  << simulation.environment().sunAzimuthRadians
+                  << " rad\n";
+        MaterialTextureSet materialTextures = loadMaterialTextureSet(
+            std::filesystem::path(NATUREVIEW_ASSET_DIR) /
+            "materials/runtime");
+        if (materialTextures.grass.pixels.empty() ||
+            materialTextures.rock.pixels.empty() ||
+            materialTextures.bark.pixels.empty()) {
+            std::cerr << "Warning: falling back to procedural material textures\n";
+            materialTextures = generateMaterialTextures(options.seed, 256);
+        }
         id<MTLTexture> grassTexture =
-            createMaterialTexture(device, materialTextures.grass);
+            createMaterialTexture(
+                device,
+                materialTextures.grass,
+                MTLPixelFormatRGBA8Unorm_sRGB);
+        id<MTLTexture> grassNormalTexture =
+            createMaterialTexture(
+                device,
+                materialTextures.grassNormal,
+                MTLPixelFormatRGBA8Unorm);
         id<MTLTexture> rockTexture =
-            createMaterialTexture(device, materialTextures.rock);
+            createMaterialTexture(
+                device,
+                materialTextures.rock,
+                MTLPixelFormatRGBA8Unorm_sRGB);
+        id<MTLTexture> rockNormalTexture =
+            createMaterialTexture(
+                device,
+                materialTextures.rockNormal,
+                MTLPixelFormatRGBA8Unorm);
         id<MTLTexture> barkTexture =
-            createMaterialTexture(device, materialTextures.bark);
-        if (grassTexture == nil || rockTexture == nil || barkTexture == nil) {
+            createMaterialTexture(
+                device,
+                materialTextures.bark,
+                MTLPixelFormatRGBA8Unorm_sRGB);
+        id<MTLTexture> barkNormalTexture =
+            createMaterialTexture(
+                device,
+                materialTextures.barkNormal,
+                MTLPixelFormatRGBA8Unorm);
+        if (grassTexture == nil || grassNormalTexture == nil ||
+            rockTexture == nil || rockNormalTexture == nil ||
+            barkTexture == nil || barkNormalTexture == nil) {
             std::cerr << "Failed to upload material textures\n";
             return 1;
         }
@@ -966,6 +1005,9 @@ int runMetalApp(const MetalAppOptions& options) {
                 [encoder setFragmentTexture:grassTexture atIndex:4];
                 [encoder setFragmentTexture:rockTexture atIndex:5];
                 [encoder setFragmentTexture:barkTexture atIndex:6];
+                [encoder setFragmentTexture:grassNormalTexture atIndex:7];
+                [encoder setFragmentTexture:rockNormalTexture atIndex:8];
+                [encoder setFragmentTexture:barkNormalTexture atIndex:9];
                 [encoder drawPrimitives:MTLPrimitiveTypeTriangle
                             vertexStart:0
                             vertexCount:3];
@@ -1059,6 +1101,9 @@ int runMetalApp(const MetalAppOptions& options) {
                 [waterEncoder setFragmentTexture:grassTexture atIndex:4];
                 [waterEncoder setFragmentTexture:rockTexture atIndex:5];
                 [waterEncoder setFragmentTexture:barkTexture atIndex:6];
+                [waterEncoder setFragmentTexture:grassNormalTexture atIndex:7];
+                [waterEncoder setFragmentTexture:rockNormalTexture atIndex:8];
+                [waterEncoder setFragmentTexture:barkNormalTexture atIndex:9];
                 FrameUniforms riverUniforms = frameUniforms(
                     simulation,
                     aspectRatio,

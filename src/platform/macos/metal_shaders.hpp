@@ -292,6 +292,86 @@ vertex SkyOut skyVertex(uint vertexID [[vertex_id]])
     return out;
 }
 
+// Direct sunlight after atmospheric extinction: warm and dim near the
+// horizon, neutral and bright when high in the sky.
+float3 sunRadiance(float3 sunDirection, float haze)
+{
+    float airMass = 1.0 / max(sunDirection.y + 0.05, 0.05);
+    float3 transmittance =
+        exp(-float3(0.055, 0.135, 0.320) * airMass * (1.0 + haze * 0.35));
+    return transmittance * 3.0;
+}
+
+// Sky dome colour for a ray direction: a physically-plausible gradient that
+// turns warm near the horizon at low sun and scatters forward around it.
+float3 skyDome(
+    float3 ray,
+    float3 sunDirection,
+    float daylight,
+    float cloud)
+{
+    float height = saturate(ray.y);
+    float sunElevation = asin(clamp(sunDirection.y, -1.0, 1.0));
+    float golden = 1.0 - smoothstep(0.09, 0.52, sunElevation);
+
+    float3 zenith = mix(
+        float3(0.030, 0.080, 0.220),
+        float3(0.060, 0.095, 0.220),
+        golden);
+    float3 horizon = mix(
+        float3(0.300, 0.390, 0.520),
+        float3(0.560, 0.420, 0.290),
+        golden);
+    float3 color = mix(horizon, zenith, pow(height, mix(0.60, 0.34, golden)));
+
+    float3 rayDirection = normalize(ray);
+    float towardsSun = saturate(dot(rayDirection, sunDirection));
+    color += horizon * golden * pow(towardsSun, 3.0) * 0.55;
+    color += float3(1.0, 0.74, 0.44) * pow(towardsSun, 14.0) * 0.20 * golden;
+    color *= mix(0.015, 1.0, daylight);
+
+    float3 overcast = float3(0.30, 0.32, 0.335) * max(daylight, 0.03);
+    return mix(color, overcast, cloud * 0.30);
+}
+
+// Hemispherical ambient light: sky above, warm ground bounce below.
+float3 skyAmbient(
+    float3 normal,
+    float3 sunDirection,
+    float daylight,
+    float cloud)
+{
+    float up = 0.5 + 0.5 * normal.y;
+    float3 sky = skyDome(
+        normalize(float3(normal.x, abs(normal.y) + 0.35, normal.z)),
+        sunDirection,
+        daylight,
+        cloud);
+    float3 bounce = float3(0.10, 0.085, 0.055) *
+                    sunRadiance(sunDirection, 0.6) * 0.30;
+    return mix(bounce, sky, up) * 2.2;
+}
+
+// Aerial perspective with height falloff, blended toward the sky colour in
+// the view direction so distant ridges dissolve into the same atmosphere.
+float3 aerialPerspective(
+    float3 color,
+    float3 worldPosition,
+    float3 cameraPosition,
+    float3 sunDirection,
+    float daylight,
+    float cloud)
+{
+    float distanceToCamera = length(worldPosition - cameraPosition);
+    float height =
+        0.5 * (max(worldPosition.y, 0.0) + max(cameraPosition.y, 0.0));
+    float density = 0.00016 * exp(-height / 850.0);
+    float amount = 1.0 - exp(-density * distanceToCamera);
+    float3 viewDirection = normalize(worldPosition - cameraPosition);
+    float3 haze = skyDome(viewDirection, sunDirection, daylight, cloud);
+    return mix(color, haze, amount);
+}
+
 float3 skyRadiance(
     float3 ray,
     float3 sunDirection,
@@ -300,17 +380,11 @@ float3 skyRadiance(
     float auroraActivity,
     float time)
 {
-    float elevation = saturate(ray.y);
-    float3 horizonColor = float3(0.16, 0.23, 0.32);
-    float3 zenith = float3(0.018, 0.065, 0.18);
-    float3 color = mix(horizonColor, zenith, pow(elevation, 0.62));
-    color *= mix(float3(0.010, 0.018, 0.035), float3(1.0), daylight);
+    float3 color = skyDome(ray, sunDirection, daylight, cloud);
 
     float solar = saturate(dot(ray, sunDirection));
-    float halo = pow(solar, 32.0) * 0.35;
-    float disk = smoothstep(0.9992, 0.99975, solar) * 8.0;
-    color += float3(1.0, 0.67, 0.34) * (halo + disk) * daylight;
-    color *= 1.0 - cloud * 0.28;
+    float disk = smoothstep(0.9992, 0.99975, solar) * 6.0;
+    color += float3(1.0, 0.67, 0.34) * disk * daylight;
 
     float night = 1.0 - daylight;
     float clear = 1.0 - smoothstep(0.35, 0.80, cloud);
@@ -385,18 +459,22 @@ float3 skyRadiance(
     color += auroraEmission * vertical * northMask * night * clear *
              auroraActivity * 0.78;
 
-    float cloudPlaneScale = min(1.10 / max(ray.y, 0.05), 22.0);
+    float cloudPlaneScale = min(0.85 / max(ray.y, 0.08), 12.0);
     float2 cloudPlane = ray.xz * cloudPlaneScale;
     float cloudLayer = cloudDensity(cloudPlane * 0.32, time, cloud);
     float cloudLayerFade =
-        smoothstep(0.012, 0.075, ray.y) *
+        smoothstep(0.045, 0.13, ray.y) *
         (1.0 - smoothstep(0.68, 0.94, ray.y));
     cloudLayer *= cloudLayerFade;
     float cloudLighting =
         daylight * (0.55 + 0.45 * saturate(sunDirection.y + 0.20));
+    float3 cloudDayColor = mix(
+        float3(1.0, 0.95, 0.90),
+        float3(1.0, 0.62, 0.36),
+        saturate(1.0 - sunDirection.y * 3.2));
     float3 cloudColor = mix(
-        float3(0.012, 0.017, 0.026),
-        float3(0.62, 0.68, 0.72),
+        float3(0.010, 0.014, 0.020),
+        cloudDayColor,
         cloudLighting);
     float cloudSunScatter =
         pow(saturate(dot(ray, sunDirection)), 7.0) * daylight;
@@ -743,10 +821,15 @@ fragment float4 terrainFragment(
     depth2d<float> reflectionDepth [[texture(3)]],
     texture2d<float> grassTexture [[texture(4)]],
     texture2d<float> rockTexture [[texture(5)]],
-    texture2d<float> barkTexture [[texture(6)]])
+    texture2d<float> barkTexture [[texture(6)]],
+    texture2d<float> grassNormalTexture [[texture(7)]],
+    texture2d<float> rockNormalTexture [[texture(8)]],
+    texture2d<float> barkNormalTexture [[texture(9)]])
 {
     float3 sunDirection = normalize(uniforms.sunDirection.xyz);
     float distanceToCamera = length(in.worldPosition - uniforms.cameraPosition.xyz);
+    float daylight = uniforms.skySettings.w;
+    float cloudCover = uniforms.skySettings.z;
     float3 color;
 
     if (uniforms.settings.x > 1.5) {
@@ -767,6 +850,16 @@ fragment float4 terrainFragment(
             in.worldPosition.y * 0.16);
         float barkDetail = barkTexture.sample(materialSampler, barkUv).r;
         bark *= 0.62 + barkDetail * 0.76;
+        float3 barkAlbedo =
+            barkTexture.sample(materialSampler, barkUv * 0.55).rgb;
+        bark = mix(bark, barkAlbedo, 0.82);
+        float3 barkNormal =
+            barkNormalTexture.sample(materialSampler, barkUv * 0.55).rgb *
+                2.0 - 1.0;
+        normal = normalize(normal + float3(
+            barkNormal.x * 0.34,
+            0.0,
+            barkNormal.y * 0.34));
         float needleScale = 2.4;
         float needleFootprint =
             max(fwidth(in.worldPosition.x * needleScale),
@@ -820,7 +913,7 @@ fragment float4 terrainFragment(
             in.worldPosition.xz,
             uniforms.settings.z,
             uniforms.skySettings.z);
-        float ambient = 0.20 + 0.18 * saturate(normal.y);
+        float3 ambient = skyAmbient(normal, sunDirection, daylight, cloudCover);
         float3 viewDirection =
             normalize(uniforms.cameraPosition.xyz - in.worldPosition);
         float3 halfDirection = normalize(viewDirection + sunDirection);
@@ -837,7 +930,8 @@ fragment float4 terrainFragment(
         surface += float3(0.10, 0.24, 0.055) *
                    backlight * canopyMask * 0.65;
         color = surface *
-            (ambient + diffuse * mix(0.12, 0.78, shadowVisibility));
+            (ambient + sunRadiance(sunDirection, cloudCover) * diffuse *
+                mix(0.10, 1.0, shadowVisibility));
     } else if (uniforms.settings.x > 0.5) {
         float time = uniforms.settings.z;
         float2 flowA = float2(
@@ -972,20 +1066,22 @@ fragment float4 terrainFragment(
                               smoothstep(520.0, 980.0, in.worldPosition.y) +
                               smoothstep(0.56, 0.84, meso) * 0.45 +
                               scree * 0.32);
+        float3 lush = float3(0.055, 0.098, 0.024);
+        float3 dry = float3(0.140, 0.130, 0.056);
         float3 vegetation = mix(
-            float3(0.026, 0.062, 0.018),
-            float3(0.070, 0.115, 0.031),
-            macro);
+            lush,
+            dry,
+            smoothstep(0.24, 0.80, meso * 0.62 + macro * 0.30 + fine * 0.08));
         float3 soil = mix(
-            float3(0.075, 0.055, 0.030),
-            float3(0.165, 0.125, 0.065),
+            float3(0.070, 0.052, 0.032),
+            float3(0.150, 0.115, 0.062),
             fine);
         vegetation = mix(
             vegetation,
             soil,
-            smoothstep(0.46, 0.82, meso + fine * 0.12) * 0.48);
-        vegetation *= 0.80 + fine * 0.30 + micro * 0.06;
-        vegetation *= 1.0 - wetness * 0.28;
+            smoothstep(0.52, 0.88, meso + fine * 0.12) * 0.42);
+        vegetation *= 0.86 + fine * 0.22 + micro * 0.06;
+        vegetation *= 1.0 - wetness * 0.18;
 
         float3 stone = mix(
             float3(0.090, 0.078, 0.063),
@@ -1003,14 +1099,35 @@ fragment float4 terrainFragment(
         float rockTexel = rockTexture.sample(
             materialSampler,
             ground * 0.055).r;
+        float3 grassColor = grassTexture.sample(
+            materialSampler,
+            ground * 0.075).rgb;
+        float3 rockColor = rockTexture.sample(
+            materialSampler,
+            ground * 0.055).rgb;
+        float grassLuminance =
+            dot(grassColor, float3(0.2126, 0.7152, 0.0722));
+        float rockLuminance =
+            dot(rockColor, float3(0.2126, 0.7152, 0.0722));
         vegetation *= mix(
             1.0,
-            0.72 + grassTexel * 0.62,
-            materialDetailFade);
+            0.45 + grassLuminance * 1.55,
+            materialDetailFade * 0.85);
         stone *= mix(
             1.0,
-            0.65 + rockTexel * 0.72,
-            materialDetailFade);
+            0.55 + rockLuminance * 1.30,
+            materialDetailFade * 0.80);
+        float3 grassNormal =
+            grassNormalTexture.sample(materialSampler, ground * 0.075).rgb *
+                2.0 - 1.0;
+        float3 rockNormal =
+            rockNormalTexture.sample(materialSampler, ground * 0.055).rgb *
+                2.0 - 1.0;
+        float3 detailNormal = mix(grassNormal, rockNormal, saturate(rock));
+        normal = normalize(normal + float3(
+            detailNormal.x * 0.55,
+            0.0,
+            detailNormal.y * 0.55) * materialDetailFade);
         color = mix(vegetation, stone, saturate(rock));
 
         float snow = smoothstep(1060.0, 1220.0, in.worldPosition.y) *
@@ -1022,7 +1139,7 @@ fragment float4 terrainFragment(
             in.worldPosition.xz,
             uniforms.settings.z,
             uniforms.skySettings.z);
-        float skyLight = 0.18 + 0.25 * saturate(normal.y);
+        float3 ambient = skyAmbient(normal, sunDirection, daylight, cloudCover);
         float4 lightClip =
             uniforms.lightViewProjection * float4(in.worldPosition, 1.0);
         float3 lightNdc = lightClip.xyz / lightClip.w;
@@ -1053,8 +1170,10 @@ fragment float4 terrainFragment(
             }
             shadowVisibility = visibleSamples / 25.0;
         }
-        float directVisibility = mix(0.16, 1.0, shadowVisibility);
-        color *= skyLight + diffuse * 0.72 * directVisibility;
+        float directVisibility = mix(0.12, 1.0, shadowVisibility);
+        color *= ambient +
+                 sunRadiance(sunDirection, cloudCover) * diffuse *
+                     directVisibility;
         float sheen = pow(saturate(dot(normal, sunDirection)), 48.0) * rock * 0.10;
         color += float3(0.85, 0.78, 0.62) * sheen;
         float3 terrainView =
@@ -1066,17 +1185,13 @@ fragment float4 terrainFragment(
         color += float3(0.62, 0.70, 0.68) * wetHighlight;
     }
 
-    float3 viewDirection =
-        normalize(in.worldPosition - uniforms.cameraPosition.xyz);
-    float sunForward =
-        pow(saturate(dot(viewDirection, sunDirection)), 8.0);
-    float3 fogColor = mix(
-        float3(0.22, 0.29, 0.38),
-        float3(0.55, 0.48, 0.35),
-        sunForward * 0.72);
-    float fog = 1.0 - exp(-uniforms.settings.y * distanceToCamera);
-    fog += smoothstep(900.0, 4800.0, distanceToCamera) * 0.30;
-    color = mix(color, fogColor, saturate(fog) * 0.80);
+    color = aerialPerspective(
+        color,
+        in.worldPosition,
+        uniforms.cameraPosition.xyz,
+        sunDirection,
+        daylight,
+        cloudCover);
     return float4(max(color, 0.0), 1.0);
 }
 )METAL";
