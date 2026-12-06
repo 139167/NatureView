@@ -612,6 +612,15 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             terrainVertexDescriptor);
+        id<MTLRenderPipelineState> treeBillboardPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView tree billboards",
+            @"treeBillboardVertex",
+            @"treeBillboardFragment",
+            hdrFormat,
+            depthFormat,
+            nil);
         id<MTLRenderPipelineState> grassPipeline = createPipeline(
             device,
             shaderLibrary,
@@ -749,6 +758,19 @@ int runMetalApp(const MetalAppOptions& options) {
             barkTexture == nil || barkNormalTexture == nil) {
             std::cerr << "Failed to upload material textures\n";
             return 1;
+        }
+        const Texture2DRgba8 treeSprite = loadRgbaImage(
+            resolveAssetDirectory() / "trees" / "fir_tree.rgba");
+        id<MTLTexture> treeBillboardTexture =
+            treeSprite.pixels.empty()
+                ? nil
+                : createMaterialTexture(
+                      device,
+                      commandQueue,
+                      treeSprite,
+                      MTLPixelFormatRGBA8Unorm_sRGB);
+        if (treeBillboardTexture == nil) {
+            std::cerr << "Warning: no tree sprite, keeping mesh trees\n";
         }
         constexpr double simulationFramesPerSecond = 60.0;
         const int prewarmFrames = static_cast<int>(
@@ -1174,23 +1196,40 @@ int runMetalApp(const MetalAppOptions& options) {
                                    length:sizeof(treeUniforms)
                                   atIndex:1];
                 [encoder setFragmentTexture:shadowTexture atIndex:1];
-                for (std::size_t type = 0; type < treePrototypes.size(); ++type) {
-                    if (gpuTrees[type].empty()) {
-                        continue;
+                if (treeBillboardTexture != nil) {
+                    [encoder setRenderPipelineState:treeBillboardPipeline];
+                    [encoder setFragmentTexture:treeBillboardTexture atIndex:10];
+                    for (std::size_t type = 0; type < gpuTrees.size(); ++type) {
+                        if (gpuTrees[type].empty()) {
+                            continue;
+                        }
+                        [encoder setVertexBuffer:treeInstanceBuffers[type]
+                                          offset:0
+                                         atIndex:2];
+                        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                    vertexStart:0
+                                    vertexCount:6
+                                  instanceCount:gpuTrees[type].size()];
                     }
-                    [encoder setVertexBuffer:treeVertexBuffers[type]
-                                      offset:0
-                                     atIndex:0];
-                    [encoder setVertexBuffer:treeInstanceBuffers[type]
-                                      offset:0
-                                     atIndex:2];
-                    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
-                                        indexCount:
-                                            treePrototypes[type]->indices.size()
-                                         indexType:MTLIndexTypeUInt32
-                                       indexBuffer:treeIndexBuffers[type]
-                                 indexBufferOffset:0
-                                     instanceCount:gpuTrees[type].size()];
+                } else {
+                    for (std::size_t type = 0; type < treePrototypes.size(); ++type) {
+                        if (gpuTrees[type].empty()) {
+                            continue;
+                        }
+                        [encoder setVertexBuffer:treeVertexBuffers[type]
+                                          offset:0
+                                         atIndex:0];
+                        [encoder setVertexBuffer:treeInstanceBuffers[type]
+                                          offset:0
+                                         atIndex:2];
+                        [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                                            indexCount:
+                                                treePrototypes[type]->indices.size()
+                                             indexType:MTLIndexTypeUInt32
+                                           indexBuffer:treeIndexBuffers[type]
+                                     indexBufferOffset:0
+                                         instanceCount:gpuTrees[type].size()];
+                    }
                 }
 
                 if (grassInstanceCount > 0) {
@@ -1479,7 +1518,8 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "broadleaf_instances=" << gpuTrees[1].size() << '\n'
                   << "distant_conifer_instances=" << gpuTrees[2].size() << '\n'
                   << "distant_broadleaf_instances=" << gpuTrees[3].size() << '\n'
-                  << "grass_instances=" << grassField.blades.size() << '\n';
+                  << "grass_instances=" << grassField.blades.size() << '\n'
+                  << "tree_billboards=" << (treeBillboardTexture != nil ? "true" : "false") << '\n';
         if (captureSucceeded && !options.capturePath.empty()) {
             std::cout << "capture=" << options.capturePath << '\n';
         }

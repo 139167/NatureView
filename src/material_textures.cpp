@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <array>
 #include <fstream>
 #include <numbers>
 #include <string>
@@ -214,6 +215,36 @@ Texture2DRgba8 loadPpm(const std::filesystem::path& path) {
         texture.pixels[destination + 1] = rgb[source + 1];
         texture.pixels[destination + 2] = rgb[source + 2];
         texture.pixels[destination + 3] = 255;
+    }
+    return texture;
+}
+
+Texture2DRgba8 loadRgbaImage(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        return {};
+    }
+    std::array<char, 4> magic{};
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    input.read(magic.data(), magic.size());
+    input.read(reinterpret_cast<char*>(&width), sizeof(width));
+    input.read(reinterpret_cast<char*>(&height), sizeof(height));
+    if (magic != std::array<char, 4>{'N', 'V', 'R', 'G'} ||
+        width == 0 || height == 0 ||
+        width > 8192 || height > 8192) {
+        return {};
+    }
+    Texture2DRgba8 texture;
+    texture.width = width;
+    texture.height = height;
+    texture.pixels.resize(
+        static_cast<std::size_t>(width) * height * 4);
+    input.read(
+        reinterpret_cast<char*>(texture.pixels.data()),
+        static_cast<std::streamsize>(texture.pixels.size()));
+    if (input.gcount() != static_cast<std::streamsize>(texture.pixels.size())) {
+        return {};
     }
     return texture;
 }

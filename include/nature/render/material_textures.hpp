@@ -29,6 +29,10 @@ struct MaterialTextureSet {
 
 [[nodiscard]] Texture2DRgba8 loadPpm(const std::filesystem::path& path);
 
+// Minimal RGBA8 container ("NVRG" magic + width + height + top-down RGBA
+// bytes) so alpha-cutout foliage sprites stay independent of a PNG decoder.
+[[nodiscard]] Texture2DRgba8 loadRgbaImage(const std::filesystem::path& path);
+
 [[nodiscard]] MaterialTextureSet loadMaterialTextureSet(
     const std::filesystem::path& directory);
 
