@@ -80,3 +80,6 @@ build/
 cmake-build-*/
 .cache/
 compile_commands.json
+
+# Release build directory
+build-rel/

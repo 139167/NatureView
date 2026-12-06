@@ -1006,6 +1006,8 @@ int runMetalApp(const MetalAppOptions& options) {
         NSUInteger capturedWidth = 0;
         NSUInteger capturedHeight = 0;
         std::uint32_t renderedFrames = 0;
+        __block double gpuSecondsTotal = 0.0;
+        __block std::uint32_t gpuTimedFrames = 0;
         bool failed = false;
         auto previousFrameTime = std::chrono::steady_clock::now();
 
@@ -1591,7 +1593,10 @@ int runMetalApp(const MetalAppOptions& options) {
 
                 [commandBuffer presentDrawable:drawable];
                 [commandBuffer addCompletedHandler:^(
-                    __unused id<MTLCommandBuffer> completedBuffer) {
+                    id<MTLCommandBuffer> completedBuffer) {
+                    gpuSecondsTotal +=
+                        completedBuffer.GPUEndTime - completedBuffer.GPUStartTime;
+                    ++gpuTimedFrames;
                     dispatch_semaphore_signal(inFlight);
                 }];
                 [commandBuffer commit];
@@ -1645,6 +1650,12 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "understory_instances=" << gpuShrubs.size() << '\n'
                   << "grass_instances=" << grassField.blades.size() << '\n'
                   << "tree_billboards=" << (treeBillboardTexture != nil ? "true" : "false") << '\n';
+        if (gpuTimedFrames > 0) {
+            std::cout << "gpu_frame_ms="
+                      << (gpuSecondsTotal * 1000.0 /
+                          static_cast<double>(gpuTimedFrames))
+                      << '\n';
+        }
         if (captureSucceeded && !options.capturePath.empty()) {
             std::cout << "capture=" << options.capturePath << '\n';
         }
