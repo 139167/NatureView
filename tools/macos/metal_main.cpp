@@ -11,7 +11,8 @@ namespace {
 void printUsage(std::ostream& output) {
     output << "Usage: natureview_metal [--smoke] [--frames N] "
               "[--seconds N] [--seed N] [--width N] [--height N] "
-              "[--time HOURS] [--capture FILE.ppm] [--mute]\n";
+              "[--time HOURS] [--capture FILE.ppm] [--capture-sequence N] "
+              "[--sequence-prefix PATH] [--mute]\n";
 }
 
 }  // namespace
@@ -53,6 +54,11 @@ int main(int argc, char** argv) {
                 options.solarTimeSeconds = std::stod(argv[++index]) * 3600.0;
             } else if (argument == "--seed") {
                 options.seed = std::stoull(argv[++index]);
+            } else if (argument == "--capture-sequence") {
+                options.captureSequenceFrames =
+                    static_cast<std::uint32_t>(std::stoul(argv[++index]));
+            } else if (argument == "--sequence-prefix") {
+                options.sequencePrefix = argv[++index];
             } else if (argument == "--capture") {
                 options.capturePath = argv[++index];
             } else {
@@ -78,6 +84,9 @@ int main(int argc, char** argv) {
     }
     if (!options.capturePath.empty() && options.frameLimit == 0) {
         options.frameLimit = 1;
+    }
+    if (options.captureSequenceFrames > 0) {
+        options.frameLimit = options.captureSequenceFrames;
     }
 
     try {

@@ -8,7 +8,9 @@
 #include <cstdint>
 #include <cstdlib>
 #include <filesystem>
+#include <iomanip>
 #include <iostream>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <thread>
@@ -963,7 +965,10 @@ int runMetalApp(const MetalAppOptions& options) {
         CAMetalLayer* metalLayer = [CAMetalLayer layer];
         metalLayer.device = device;
         metalLayer.pixelFormat = colorFormat;
-        metalLayer.framebufferOnly = options.capturePath.empty() ? YES : NO;
+        metalLayer.framebufferOnly =
+            (options.capturePath.empty() && options.captureSequenceFrames == 0)
+                ? YES
+                : NO;
         metalLayer.maximumDrawableCount = 2;
 
         NSView* contentView = [window contentView];
@@ -1591,6 +1596,32 @@ int runMetalApp(const MetalAppOptions& options) {
                     [blit endEncoding];
                 }
 
+                id<MTLBuffer> sequenceBuffer = nil;
+                NSUInteger sequenceBytesPerRow = 0;
+                if (options.captureSequenceFrames > 0) {
+                    sequenceBytesPerRow =
+                        (drawableWidth * 4U + 255U) & ~NSUInteger{255U};
+                    sequenceBuffer = [device
+                        newBufferWithLength:sequenceBytesPerRow * drawableHeight
+                                   options:MTLResourceStorageModeShared];
+                    id<MTLBlitCommandEncoder> sequenceBlit =
+                        [commandBuffer blitCommandEncoder];
+                    [sequenceBlit copyFromTexture:drawable.texture
+                                      sourceSlice:0
+                                      sourceLevel:0
+                                     sourceOrigin:MTLOriginMake(0, 0, 0)
+                                       sourceSize:MTLSizeMake(
+                                                      drawableWidth,
+                                                      drawableHeight,
+                                                      1)
+                                         toBuffer:sequenceBuffer
+                                destinationOffset:0
+                           destinationBytesPerRow:sequenceBytesPerRow
+                      destinationBytesPerImage:
+                          sequenceBytesPerRow * drawableHeight];
+                    [sequenceBlit endEncoding];
+                }
+
                 [commandBuffer presentDrawable:drawable];
                 [commandBuffer addCompletedHandler:^(
                     id<MTLCommandBuffer> completedBuffer) {
@@ -1601,11 +1632,28 @@ int runMetalApp(const MetalAppOptions& options) {
                 }];
                 [commandBuffer commit];
 
+                if (sequenceBuffer != nil) {
+                    [commandBuffer waitUntilCompleted];
+                    std::ostringstream frameName;
+                    frameName << options.sequencePrefix << std::setw(4)
+                              << std::setfill('0') << renderedFrames << ".ppm";
+                    if (!writeCapturePpm(
+                            frameName.str(),
+                            sequenceBuffer,
+                            drawableWidth,
+                            drawableHeight,
+                            sequenceBytesPerRow)) {
+                        std::cerr << "Failed to write sequence frame\n";
+                        failed = true;
+                        break;
+                    }
+                }
+
                 lastCommandBuffer = commandBuffer;
                 ++renderedFrames;
             }
-
-            std::this_thread::sleep_for(std::chrono::milliseconds(16));
+            // nextDrawable already paces against the display; an extra sleep
+            // here halved the achievable frame rate.
         }
 
         if (audioStarted) {

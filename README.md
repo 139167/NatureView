@@ -54,6 +54,50 @@
 
 *左：接入扫描材质之前的程序化地表。右：当前版本（物理光照、扫描材质、草簇、侵蚀地形、金色时段构图）。*
 
+## Demo / 检验
+
+一条命令生成全部演示产物：
+
+```sh
+./scripts/demo.sh
+```
+
+输出到 `build/demo/`：
+
+| 产物 | 检验什么 |
+| --- | --- |
+| `hero.png` | 固定英雄帧（16:00、1080p、seed 139167） |
+| `times-of-day.png` | 06:30 / 10:00 / 16:00 / 18:30 四个时段的天空与环境光 |
+| `motion.mp4` | 4 秒运动片段（96 帧、960×540），用于检验 TAA、风摆与相机推进 |
+| `sim.json` | 10 秒 deterministic 模拟输出 |
+| `soundscape.wav` | 3 秒离线性声景 |
+
+也可以单独跑：
+
+```sh
+# 实时窗口（关闭窗口退出；默认带实时声景）
+./build-rel/natureview_metal
+
+# 单帧
+./build-rel/natureview_metal --frames 2 --seconds 90 --time 16.0 \
+  --width 960 --height 540 --mute --capture build/hero.ppm
+
+# 逐帧序列 + 视频
+./build-rel/natureview_metal --capture-sequence 96 --seconds 90 --time 16.0 \
+  --width 480 --height 270 --mute --sequence-prefix build/seq/frame-
+ffmpeg -framerate 24 -i build/seq/frame-%04d.ppm -c:v libx264 -pix_fmt yuv420p build/motion.mp4
+
+# headless 检查
+./build-rel/naturecore_sim --seed 139167 --seconds 10 --fps 60
+./build-rel/nature_preview_cli --seed 139167 --seconds 20 \
+  --width 640 --height 360 --output build/preview.ppm
+ctest --test-dir build-rel --output-on-failure
+```
+
+![时段对照](docs/media/times-of-day.jpg)
+
+*06:30 / 10:00 / 16:00 / 18:30 四个时段。18:30 的天空偏灰，是因为相机朝向低太阳，这也是英雄帧固定在 16:00 的原因。*
+
 ## 构建
 
 需要 CMake 3.24 以上和支持 C++20 的编译器：

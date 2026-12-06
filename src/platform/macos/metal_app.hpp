@@ -14,6 +14,8 @@ struct MetalAppOptions {
     double solarTimeSeconds = -1.0;
     bool audioEnabled = true;
     std::string capturePath;
+    std::uint32_t captureSequenceFrames = 0;
+    std::string sequencePrefix = "build/sequence/frame-";
 };
 
 int runMetalApp(const MetalAppOptions& options);
