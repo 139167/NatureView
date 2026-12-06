@@ -4,7 +4,7 @@
 
 ![金色时段的河谷](docs/images/hero.jpg)
 
-*当前实际渲染帧（1920×1080，seed 139167，16:00）。这是进行中的画面：扫描冷杉、草簇、侵蚀地形与物理光照已接入，水面与色彩仍在推进。*
+*当前实际渲染帧（1920×1080，seed 139167，16:00）。这是进行中的画面，**尚未达到照片级**，差距与补齐路线见 [docs/status.md](docs/status.md)。*
 
 ## 当前进度
 
@@ -167,6 +167,7 @@ docs/images/           README 与文档使用的渲染插图
 - [docs/architecture.md](docs/architecture.md)：边界、不变量与当前范围；
 - [docs/rendering.md](docs/rendering.md)：渲染管线、光照模型、材质契约、草地与侵蚀管线；
 - [docs/look.md](docs/look.md)：参考照片、采样方法与颜色校准记录；
+- [docs/status.md](docs/status.md)：当前到达的位置、与照片级的差距，以及补齐路线；
 - [assets/materials/README.md](assets/materials/README.md)：扫描材质的来源、许可与转换流程。
 
 ## 下一里程碑
