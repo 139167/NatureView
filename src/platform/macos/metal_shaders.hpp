@@ -383,7 +383,7 @@ float3 skyRadiance(
     float3 color = skyDome(ray, sunDirection, daylight, cloud);
 
     float solar = saturate(dot(ray, sunDirection));
-    float disk = smoothstep(0.99965, 0.99988, solar) * 2.2;
+    float disk = smoothstep(0.99965, 0.99988, solar) * 1.0;
     color += float3(1.0, 0.67, 0.34) * disk * daylight;
 
     float night = 1.0 - daylight;
@@ -892,12 +892,12 @@ vertex GrassOut grassVertex(
     out.worldPosition = position;
     out.normal = normalize(float3(-sin(yaw) * 0.55, 0.82, cos(yaw) * 0.55));
     const float3 rootColor = mix(
-        float3(0.010, 0.020, 0.005),
-        float3(0.032, 0.058, 0.012),
+        float3(0.008, 0.016, 0.004),
+        float3(0.026, 0.048, 0.010),
         data.colorParameters.x);
     const float3 tipColor = mix(
-        float3(0.055, 0.092, 0.024),
-        float3(0.130, 0.155, 0.052),
+        float3(0.040, 0.070, 0.018),
+        float3(0.095, 0.115, 0.038),
         data.colorParameters.x);
     out.color = mix(rootColor, tipColor, v);
     out.heightFactor = v;
@@ -1009,7 +1009,7 @@ fragment float4 terrainFragment(
         bark *= 0.62 + barkDetail * 0.76;
         float3 barkAlbedo =
             barkTexture.sample(materialSampler, barkUv * 0.55).rgb;
-        bark = mix(bark, barkAlbedo, 0.82);
+        bark = mix(bark, barkAlbedo * float3(0.44, 0.38, 0.31), 0.82);
         float3 barkNormal =
             barkNormalTexture.sample(materialSampler, barkUv * 0.55).rgb *
                 2.0 - 1.0;
@@ -1173,8 +1173,8 @@ fragment float4 terrainFragment(
             transmitted,
             0.24 + depthVariation * 0.36);
         float reflectionAmount =
-            (0.10 + fresnel * 0.82) *
-            (0.70 + absorption * 0.30);
+            (0.06 + fresnel * 0.62) *
+            (0.65 + absorption * 0.35);
         color = mix(water, reflection, saturate(reflectionAmount));
 
         float glint = pow(saturate(dot(reflected, sunDirection)), 260.0);
@@ -1184,8 +1184,8 @@ fragment float4 terrainFragment(
             in.uv.x * 22.0,
             in.uv.y * 330.0 - time * 1.8));
         float foamBand =
-            smoothstep(0.76, 0.99, edge) * (0.28 + foamNoise * 0.72);
-        color = mix(color, float3(0.52, 0.60, 0.62), foamBand * 0.48);
+            smoothstep(0.90, 0.995, edge) * (0.15 + foamNoise * 0.55);
+        color = mix(color, float3(0.44, 0.48, 0.45), foamBand * 0.30);
     } else {
         float3 normal = normalize(in.normal);
         float2 ground = in.worldPosition.xz;
@@ -1219,10 +1219,16 @@ fragment float4 terrainFragment(
         float slope = 1.0 - normal.y;
         float scree = smoothstep(0.66, 0.91, fine) *
                       smoothstep(0.48, 0.72, meso);
-        float rock = saturate(smoothstep(0.20, 0.58, slope) +
-                              smoothstep(520.0, 980.0, in.worldPosition.y) +
-                              smoothstep(0.56, 0.84, meso) * 0.45 +
-                              scree * 0.32);
+        float altitude = in.worldPosition.y;
+        float alpineBand = smoothstep(900.0, 1120.0, altitude);
+        float forestBand =
+            smoothstep(360.0, 540.0, altitude) *
+            (1.0 - smoothstep(820.0, 940.0, altitude));
+        // Only genuinely steep faces and the alpine zone shed their cover.
+        float cliff = smoothstep(0.52, 0.78, slope);
+        float rock = saturate(cliff * 0.92 + alpineBand * 0.92 +
+                              smoothstep(0.62, 0.88, meso) * 0.18 +
+                              scree * 0.22);
         float3 lush = float3(0.055, 0.098, 0.024);
         float3 dry = float3(0.140, 0.130, 0.056);
         float3 vegetation = mix(
@@ -1239,6 +1245,18 @@ fragment float4 terrainFragment(
             smoothstep(0.52, 0.88, meso + fine * 0.12) * 0.42);
         vegetation *= 0.86 + fine * 0.22 + micro * 0.06;
         vegetation *= 1.0 - wetness * 0.18;
+
+        // Between the meadow and the alpine zone the slopes carry a dark,
+        // lumpy conifer canopy. Shading it here keeps distant ridges reading
+        // as forest instead of a green felt dotted with individual trees.
+        float canopyNoise = fbm(ground * 0.055 + float2(17.3, 4.9));
+        float canopyAmount =
+            forestBand * smoothstep(0.50, 0.70, normal.y) * (1.0 - rock);
+        float3 canopyColor = mix(
+            float3(0.014, 0.030, 0.012),
+            float3(0.040, 0.064, 0.022),
+            0.5 + 0.5 * canopyNoise);
+        vegetation = mix(vegetation, canopyColor, canopyAmount * 0.90);
 
         float3 stone = mix(
             float3(0.090, 0.078, 0.063),
@@ -1287,6 +1305,20 @@ fragment float4 terrainFragment(
             detailNormal.x * 0.55,
             0.0,
             detailNormal.y * 0.55) * materialDetailFade);
+
+        // Mid-scale relief: gullies and ridgelines that the 15 m terrain mesh
+        // cannot carry, faded out with distance to avoid shimmering.
+        float reliefFade = 1.0 - smoothstep(1200.0, 3200.0, distanceToCamera);
+        if (reliefFade > 0.01) {
+            const float reliefStep = 1.6;
+            float relief0 = fbm(ground * 0.042 + float2(7.2, 1.3));
+            float reliefX = fbm((ground + float2(reliefStep, 0.0)) * 0.042 + float2(7.2, 1.3));
+            float reliefZ = fbm((ground + float2(0.0, reliefStep)) * 0.042 + float2(7.2, 1.3));
+            normal = normalize(normal + float3(
+                (relief0 - reliefX) * 2.2,
+                0.0,
+                (relief0 - reliefZ) * 2.2) * reliefFade);
+        }
         color = mix(vegetation, stone, saturate(rock));
 
         float snow = smoothstep(1060.0, 1220.0, in.worldPosition.y) *

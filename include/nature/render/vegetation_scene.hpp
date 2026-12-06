@@ -20,7 +20,7 @@ struct TreeInstance {
 };
 
 struct VegetationSettings {
-    float spacingMeters = 38.0F;
+    float spacingMeters = 21.0F;
     float treeLineMeters = 1020.0F;
     float minimumSlopeNormalY = 0.38F;
 };

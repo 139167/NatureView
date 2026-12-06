@@ -317,7 +317,7 @@ VegetationScene buildVegetationScene(
             }
 
             const float altitudeDensity =
-                1.0F - smoothstep(720.0F, settings.treeLineMeters, height);
+                1.0F - smoothstep(760.0F, settings.treeLineMeters, height);
             const float slopeDensity = smoothstep(
                 settings.minimumSlopeNormalY,
                 0.72F,
