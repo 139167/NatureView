@@ -1501,8 +1501,10 @@ int runMetalApp(const MetalAppOptions& options) {
                 [compositeEncoder setFragmentTexture:taaResolved atIndex:0];
                 [compositeEncoder setFragmentTexture:bloomTextureA atIndex:1];
                 [compositeEncoder setFragmentTexture:ssaoTexture atIndex:2];
+                // Calibrated against a reference river-valley photograph: the
+                // scene radiance was about 1.2 stops darker than the photo.
                 const float exposure =
-                    -0.15F +
+                    0.85F +
                     (1.0F - simulation.environment().cloudCover) * 0.08F +
                     simulation.environment().rainIntensity * 0.05F +
                     clamp(
@@ -1518,7 +1520,7 @@ int runMetalApp(const MetalAppOptions& options) {
                 tonemapUniforms.exposure = exposure;
                 tonemapUniforms.bloomIntensity = 0.24F;
                 tonemapUniforms.contrast = 1.12F;
-                tonemapUniforms.saturation = 0.92F;
+                tonemapUniforms.saturation = 1.05F;
                 tonemapUniforms.vignette = 0.16F;
                 tonemapUniforms.shadowTint = 0.22F;
                 tonemapUniforms.ambientOcclusion = 0.55F;

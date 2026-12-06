@@ -327,25 +327,25 @@ float3 skyDome(
     const float sunSide = saturate(dot(horizontal, sunHorizontal) * 0.5 + 0.5);
     // Only the sun side of the horizon turns warm; the anti-solar half stays
     // blue so the dome keeps the colour separation a real sky has.
-    const float horizonWarm = golden * pow(sunSide, 2.5);
+    const float horizonWarm = golden * pow(sunSide, 6.0) * 0.75;
 
     const float3 zenith = mix(
-        float3(0.020, 0.058, 0.185),
-        float3(0.045, 0.080, 0.195),
+        float3(0.006, 0.042, 0.300),
+        float3(0.018, 0.060, 0.280),
         golden);
     const float3 horizon = mix(
-        float3(0.270, 0.375, 0.520),
-        float3(0.640, 0.430, 0.240),
+        float3(0.080, 0.220, 0.500),
+        float3(0.620, 0.400, 0.200),
         horizonWarm);
     float3 color = mix(horizon, zenith, pow(height, mix(0.62, 0.36, golden)));
 
     float towardsSun = saturate(dot(rayDirection, sunDirection));
-    color += horizon * horizonWarm * pow(towardsSun, 3.0) * 0.55;
+    color += horizon * horizonWarm * pow(towardsSun, 6.0) * 0.30;
     color += float3(1.0, 0.74, 0.44) * pow(towardsSun, 14.0) * 0.20 * golden;
     color *= mix(0.015, 1.0, daylight);
 
     const float3 overcast = float3(0.30, 0.32, 0.335) * max(daylight, 0.03);
-    return mix(color, overcast, cloud * 0.16);
+    return mix(color, overcast, cloud * 0.10);
 }
 
 // Hemispherical ambient light: sky above, warm ground bounce below.
@@ -496,7 +496,7 @@ float3 skyRadiance(
         pow(saturate(dot(ray, sunDirection)), 7.0) * daylight;
     cloudColor += float3(1.0, 0.70, 0.42) * cloudSunScatter * 0.48;
     cloudColor *= 0.68 + cloudLayer * 0.32;
-    color = mix(color, cloudColor, cloudLayer * 0.70);
+    color = mix(color, cloudColor, cloudLayer * 0.45);
     return color;
 }
 
@@ -1450,8 +1450,8 @@ fragment float4 terrainFragment(
         float rock = saturate(cliff * 0.92 + alpineBand * 0.92 +
                               smoothstep(0.62, 0.88, meso) * 0.18 +
                               scree * 0.22);
-        float3 lush = float3(0.038, 0.076, 0.024);
-        float3 dry = float3(0.104, 0.098, 0.050);
+        float3 lush = float3(0.070, 0.112, 0.042);
+        float3 dry = float3(0.150, 0.142, 0.082);
         float3 vegetation = mix(
             lush,
             dry,
