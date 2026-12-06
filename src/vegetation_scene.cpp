@@ -420,7 +420,12 @@ VegetationScene buildVegetationScene(
                 continue;
             }
             const float riverDistance = std::abs(x - world.riverXAt(z));
-            if (riverDistance < world.riverHalfWidthAt(z) + 32.0F) {
+            if (riverDistance < world.riverHalfWidthAt(z) + 8.0F) {
+                continue;
+            }
+            // Same corridor rule as the understory: nothing tall inside the
+            // camera's travel lane, so no silhouette parks in front of the lens.
+            if (std::abs(x - (world.riverXAt(z) + 29.0F)) < 30.0F) {
                 continue;
             }
             const float normalY = slopeNormalY(world, x, z);
@@ -490,6 +495,13 @@ VegetationScene buildVegetationScene(
             }
             const float riverDistance = std::abs(x - world.riverXAt(z));
             if (riverDistance < world.riverHalfWidthAt(z) + 1.2F) {
+                continue;
+            }
+            // Keep the camera corridor clear: a static shrub parked five metres
+            // from the lens reads as a tree silhouette stuck to the frame.
+            const float corridorDistance =
+                std::abs(x - (world.riverXAt(z) + 29.0F));
+            if (corridorDistance < 28.0F) {
                 continue;
             }
             const float normalY = slopeNormalY(world, x, z);
