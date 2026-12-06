@@ -1476,7 +1476,7 @@ fragment float4 grassCardFragment(
     float3 albedo = texel.rgb * in.tint * 0.42;
     // Meadow grass is far less saturated than raw blade photos suggest.
     const float bladeLuma = dot(albedo, float3(0.30, 0.59, 0.11));
-    albedo = mix(albedo, bladeLuma * float3(0.92, 0.94, 0.84), 0.45);
+    albedo = mix(albedo, bladeLuma * float3(0.94, 0.95, 0.86), 0.55);
     float3 color = albedo * (ambient + direct);
     color += albedo * backlight * 0.45;
     color = aerialPerspective(
@@ -1923,8 +1923,7 @@ fragment float4 terrainFragment(
         // it the packed, darker look of a real river bar.
         float bank = smoothstep(0.45, 0.90, wetness);
         float3 gravel = gravelTexture.sample(materialSampler, ground * 2.2).rgb;
-        gravel = pow(max(gravel, 0.0), 1.35);
-        gravel = mix(gravel, gravel * float3(0.72, 0.74, 0.78), 0.50);
+        gravel = mix(gravel, gravel * float3(0.78, 0.80, 0.84), 0.40);
         gravel *= 1.0 - wetness * 0.45;
         vegetation = mix(vegetation, gravel, bank * 0.94);
         float3 gravelNormalDetail =
@@ -1932,7 +1931,7 @@ fragment float4 terrainFragment(
         normal = normalize(normal + float3(
             gravelNormalDetail.x,
             0.0,
-            gravelNormalDetail.y) * 0.65 * bank);
+            gravelNormalDetail.y) * 0.28 * bank);
         float3 grassNormal =
             grassNormalTexture.sample(materialSampler, ground * 0.075).rgb *
                 2.0 - 1.0;

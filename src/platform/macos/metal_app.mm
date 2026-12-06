@@ -322,7 +322,7 @@ SsaoUniforms ssaoUniforms(
         std::tan(camera.verticalFovDegrees * 0.5F * kPi / 180.0F);
     uniforms.parameters[3] = aspectRatio;
     uniforms.settings[0] = 7.0F;
-    uniforms.settings[1] = 3.0F;
+    uniforms.settings[1] = 1.2F;
     uniforms.settings[2] = 0.006F;
     uniforms.settings[3] = 2.2F;
     return uniforms;
@@ -1713,7 +1713,7 @@ int runMetalApp(const MetalAppOptions& options) {
                 tonemapUniforms.saturation = 1.05F;
                 tonemapUniforms.vignette = 0.16F;
                 tonemapUniforms.shadowTint = 0.22F;
-                tonemapUniforms.ambientOcclusion = 0.55F;
+                tonemapUniforms.ambientOcclusion = 0.26F;
                 [compositeEncoder setFragmentBytes:&tonemapUniforms
                                             length:sizeof(tonemapUniforms)
                                            atIndex:0];
