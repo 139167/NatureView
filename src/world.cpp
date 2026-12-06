@@ -151,7 +151,13 @@ WorldDefinition generateHeroWorld(std::uint64_t seed) {
 
             const float mountain = std::pow(valley, 1.28F) * 760.0F;
             const float ridgeline = std::pow(valley, 2.15F) * ridge * 760.0F;
-            const float channel = -3.5F * (1.0F - smoothstep(20.0F, 72.0F, distanceToRiver));
+            // Carve the channel only inside the river, so the banks stand at
+            // or above the waterline instead of leaving a dry sunken apron.
+            const float channelWidth = 22.0F + 4.0F * std::sin(z * 0.0061F);
+            const float channel = -3.6F * (1.0F - smoothstep(
+                channelWidth * 0.45F,
+                channelWidth + 2.0F,
+                distanceToRiver));
             const float broadVariation = broadElevation * 80.0F * (0.12F + 0.88F * valley);
             const float localVariation = detail * (0.08F + 0.92F * valley);
 

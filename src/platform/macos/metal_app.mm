@@ -24,6 +24,7 @@
 #include "nature/core/math.hpp"
 #include "nature/core/simulation.hpp"
 #include "nature/render/preview_renderer.hpp"
+#include "nature/render/grass_field.hpp"
 #include "nature/render/material_textures.hpp"
 #include "nature/render/render_scene.hpp"
 #include "nature/render/vegetation_scene.hpp"
@@ -53,6 +54,12 @@ struct alignas(16) FrameUniforms {
 struct alignas(16) GpuTreeInstance {
     float positionAndHeight[4]{};
     float parameters[4]{};
+};
+
+struct alignas(16) GpuGrassInstance {
+    float positionHeight[4]{};
+    float parameters[4]{};
+    float colorParameters[4]{};
 };
 
 struct alignas(16) TonemapUniforms {
@@ -605,6 +612,15 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             terrainVertexDescriptor);
+        id<MTLRenderPipelineState> grassPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView grass",
+            @"grassVertex",
+            @"grassFragment",
+            hdrFormat,
+            depthFormat,
+            nil);
         id<MTLRenderPipelineState> shadowPipeline = createPipeline(
             device,
             shaderLibrary,
@@ -759,6 +775,37 @@ int runMetalApp(const MetalAppOptions& options) {
             gpuTree.parameters[3] = tree.colorVariant;
             gpuTrees[tree.prototypeIndex].push_back(gpuTree);
         }
+        GrassFieldSettings grassSettings;
+        GrassField grassField = buildGrassField(
+            simulation.world(), simulation.camera(), grassSettings);
+        constexpr NSUInteger grassCapacity = 200000;
+        id<MTLBuffer> grassInstanceBuffer = [device
+            newBufferWithLength:grassCapacity * sizeof(GpuGrassInstance)
+                        options:MTLResourceStorageModeShared];
+        Vec3 grassCenter = simulation.camera().position;
+        auto uploadGrassField = [&](const GrassField& field) {
+            const NSUInteger count =
+                std::min<NSUInteger>(field.blades.size(), grassCapacity);
+            auto* destination =
+                static_cast<GpuGrassInstance*>([grassInstanceBuffer contents]);
+            for (NSUInteger index = 0; index < count; ++index) {
+                const GrassBlade& blade = field.blades[index];
+                destination[index].positionHeight[0] = blade.position.x;
+                destination[index].positionHeight[1] = blade.position.y;
+                destination[index].positionHeight[2] = blade.position.z;
+                destination[index].positionHeight[3] = blade.heightMeters;
+                destination[index].parameters[0] = blade.widthMeters;
+                destination[index].parameters[1] = blade.yawRadians;
+                destination[index].parameters[2] = blade.lean;
+                destination[index].parameters[3] = blade.phase;
+                destination[index].colorParameters[0] = blade.colorVariant;
+                destination[index].colorParameters[1] = 0.0F;
+                destination[index].colorParameters[2] = 0.0F;
+                destination[index].colorParameters[3] = 0.0F;
+            }
+            return count;
+        };
+        NSUInteger grassInstanceCount = uploadGrassField(grassField);
         id<MTLBuffer> vertexBuffer = [device
             newBufferWithBytes:mesh.vertices.data()
                        length:mesh.vertices.size() * sizeof(RenderVertex)
@@ -876,6 +923,19 @@ int runMetalApp(const MetalAppOptions& options) {
                     : (renderedFrames == 0 ? 0.0 : 1.0 / 60.0);
                 previousFrameTime = currentFrameTime;
                 simulation.advance(deltaSeconds);
+                if (grassInstanceBuffer != nil) {
+                    const Vec3 cameraPosition = simulation.camera().position;
+                    const float offsetX = cameraPosition.x - grassCenter.x;
+                    const float offsetZ = cameraPosition.z - grassCenter.z;
+                    if (offsetX * offsetX + offsetZ * offsetZ > 4.0F) {
+                        grassField = buildGrassField(
+                            simulation.world(),
+                            simulation.camera(),
+                            grassSettings);
+                        grassInstanceCount = uploadGrassField(grassField);
+                        grassCenter = cameraPosition;
+                    }
+                }
                 if (audioStarted) {
                     audioEngine.update(
                         soundscapeDirector.evaluate(
@@ -1104,6 +1164,26 @@ int runMetalApp(const MetalAppOptions& options) {
                                        indexBuffer:treeIndexBuffers[type]
                                  indexBufferOffset:0
                                      instanceCount:gpuTrees[type].size()];
+                }
+
+                if (grassInstanceCount > 0) {
+                    [encoder setRenderPipelineState:grassPipeline];
+                    [encoder setDepthStencilState:terrainDepthState];
+                    [encoder setCullMode:MTLCullModeNone];
+                    [encoder setVertexBuffer:grassInstanceBuffer
+                                      offset:0
+                                     atIndex:0];
+                    [encoder setVertexBytes:&treeUniforms
+                                     length:sizeof(treeUniforms)
+                                    atIndex:1];
+                    [encoder setFragmentBytes:&treeUniforms
+                                       length:sizeof(treeUniforms)
+                                      atIndex:1];
+                    [encoder setFragmentTexture:shadowTexture atIndex:1];
+                    [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                vertexStart:0
+                                vertexCount:12
+                              instanceCount:grassInstanceCount];
                 }
 
                 [encoder endEncoding];
@@ -1369,7 +1449,8 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "combined_indices=" << mesh.indices.size() << '\n'
                   << "tree_instances=" << vegetation.instances.size() << '\n'
                   << "conifer_instances=" << gpuTrees[0].size() << '\n'
-                  << "broadleaf_instances=" << gpuTrees[1].size() << '\n';
+                  << "broadleaf_instances=" << gpuTrees[1].size() << '\n'
+                  << "grass_instances=" << grassField.blades.size() << '\n';
         if (captureSucceeded && !options.capturePath.empty()) {
             std::cout << "capture=" << options.capturePath << '\n';
         }

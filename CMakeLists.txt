@@ -33,6 +33,7 @@ else()
 endif()
 
 add_library(nature_preview
+    src/grass_field.cpp
     src/material_textures.cpp
     src/preview_renderer.cpp
     src/render_scene.cpp

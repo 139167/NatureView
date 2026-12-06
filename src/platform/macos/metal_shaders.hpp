@@ -813,6 +813,152 @@ fragment float4 tonemapFragment(
     return float4(saturate(color * vignette), 1.0);
 }
 
+struct GrassInstance {
+    float4 positionHeight;
+    float4 parameters;
+    float4 colorParameters;
+};
+
+struct GrassOut {
+    float4 position [[position]];
+    float3 worldPosition;
+    float3 normal;
+    float3 color;
+    float heightFactor;
+};
+
+vertex GrassOut grassVertex(
+    uint vertexID [[vertex_id]],
+    uint instanceID [[instance_id]],
+    constant GrassInstance* instances [[buffer(0)]],
+    constant Uniforms& uniforms [[buffer(1)]])
+{
+    const GrassInstance data = instances[instanceID];
+    const uint triangle = vertexID / 3U;
+    const uint corner = vertexID % 3U;
+    const uint segment = triangle / 2U;
+    const uint triangleInSegment = triangle % 2U;
+
+    // Quad corners: 0 = bottom-left, 1 = bottom-right, 2 = top-left, 3 = top-right.
+    uint localCorner;
+    if (triangleInSegment == 0U) {
+        localCorner = corner == 0U ? 0U : (corner == 1U ? 1U : 2U);
+    } else {
+        localCorner = corner == 0U ? 1U : (corner == 1U ? 3U : 2U);
+    }
+    const float segmentStart = static_cast<float>(segment) * 0.5;
+    const float segmentEnd = static_cast<float>(segment + 1U) * 0.5;
+    const float v = localCorner >= 2U ? segmentEnd : segmentStart;
+    const float side = (localCorner == 1U || localCorner == 3U) ? 1.0 : -1.0;
+
+    const float height = data.positionHeight.w;
+    const float width = data.parameters.x;
+    const float yaw = data.parameters.y;
+    const float lean = data.parameters.z;
+    const float phase = data.parameters.w;
+
+    const float3 base = data.positionHeight.xyz;
+    const float3 right = float3(cos(yaw), 0.0, sin(yaw));
+    const float3 up = float3(0.0, 1.0, 0.0);
+
+    const float time = uniforms.settings.z;
+    const float windSpeed = saturate(uniforms.windSettings.y);
+    const float2 windDirection =
+        float2(cos(uniforms.windSettings.x), sin(uniforms.windSettings.x));
+    const float sway =
+        0.5 + 0.5 * sin(time * 1.9 + phase + dot(base.xz, float2(0.21, 0.13)));
+    const float bend = lean * height * (0.30 + windSpeed * 1.7) * (0.4 + sway);
+    const float3 windOffset =
+        float3(windDirection.x, 0.0, windDirection.y) * bend * v * v;
+
+    const float taper = 1.0 - 0.92 * v;
+    const float3 position =
+        base + up * (height * v) + right * (side * width * 0.5 * taper) +
+        windOffset;
+    // A drooping tip curls slightly against the wind.
+    const float3 tipDroop = float3(0.0, -0.05 * height, 0.0) * v * v;
+
+    GrassOut out;
+    out.position = uniforms.viewProjection * float4(position + tipDroop, 1.0);
+    out.worldPosition = position;
+    out.normal = normalize(float3(-sin(yaw) * 0.55, 0.82, cos(yaw) * 0.55));
+    const float3 rootColor = mix(
+        float3(0.010, 0.020, 0.005),
+        float3(0.032, 0.058, 0.012),
+        data.colorParameters.x);
+    const float3 tipColor = mix(
+        float3(0.055, 0.092, 0.024),
+        float3(0.130, 0.155, 0.052),
+        data.colorParameters.x);
+    out.color = mix(rootColor, tipColor, v);
+    out.heightFactor = v;
+    return out;
+}
+
+fragment float4 grassFragment(
+    GrassOut in [[stage_in]],
+    constant Uniforms& uniforms [[buffer(1)]],
+    depth2d<float> shadowMap [[texture(1)]])
+{
+    const float3 sunDirection = normalize(uniforms.sunDirection.xyz);
+    const float daylight = uniforms.skySettings.w;
+    const float cloudCover = uniforms.skySettings.z;
+    const float3 normal = normalize(in.normal);
+    const float3 viewDirection =
+        normalize(uniforms.cameraPosition.xyz - in.worldPosition);
+
+    float diffuse = saturate(dot(normal, sunDirection) * 0.6 + 0.4);
+    diffuse *= cloudShadowVisibility(
+        in.worldPosition.xz,
+        uniforms.settings.z,
+        cloudCover);
+
+    float4 lightClip =
+        uniforms.lightViewProjection * float4(in.worldPosition, 1.0);
+    float3 lightNdc = lightClip.xyz / lightClip.w;
+    float2 shadowUv = float2(
+        lightNdc.x * 0.5 + 0.5,
+        0.5 - lightNdc.y * 0.5);
+    float visibility = 1.0;
+    if (all(shadowUv >= 0.0) && all(shadowUv <= 1.0) &&
+        lightNdc.z >= 0.0 && lightNdc.z <= 1.0) {
+        constexpr sampler shadowSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear,
+            compare_func::less_equal);
+        const float texel = uniforms.shadowSettings.x;
+        const float reference = lightNdc.z - uniforms.shadowSettings.y;
+        float visible = 0.0;
+        for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+                visible += shadowMap.sample_compare(
+                    shadowSampler,
+                    shadowUv + float2(x, y) * texel,
+                    reference);
+            }
+        }
+        visibility = visible / 9.0;
+    }
+
+    const float backlight =
+        pow(saturate(dot(-viewDirection, sunDirection)), 4.0);
+    const float3 ambient =
+        skyAmbient(normal, sunDirection, daylight, cloudCover) * 0.95;
+    const float3 direct = sunRadiance(sunDirection, cloudCover) *
+        (diffuse * mix(0.18, 1.0, visibility) + backlight * 0.50);
+    float3 color = in.color * (ambient + direct);
+    color += in.color * backlight * 0.55;
+    color = aerialPerspective(
+        color,
+        in.worldPosition,
+        uniforms.cameraPosition.xyz,
+        sunDirection,
+        daylight,
+        cloudCover);
+    return float4(max(color, 0.0), 1.0);
+}
+
 fragment float4 terrainFragment(
     VertexOut in [[stage_in]],
     constant Uniforms& uniforms [[buffer(1)]],
