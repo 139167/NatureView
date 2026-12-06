@@ -157,7 +157,7 @@ PebbleField buildPebbleField(
                 field.pebbles.push_back({
                     // Prototype spans y in [-0.20, +0.30]; seat it so the
                     // stone sits on the surface instead of inside it.
-                    {px, ground + scale * 0.14F, pz},
+                    {px, ground - scale * 0.06F, pz},
                     scale,
                     unitHash(seed ^ 0x44ULL) * 2.0F * kPi,
                     (unitHash(seed ^ 0x55ULL) - 0.5F) * 0.5F,
