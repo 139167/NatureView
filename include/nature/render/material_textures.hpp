@@ -1,5 +1,6 @@
 #pragma once
 
+#include <filesystem>
 #include <cstdint>
 #include <vector>
 
@@ -15,12 +16,20 @@ struct Texture2DRgba8 {
 
 struct MaterialTextureSet {
     Texture2DRgba8 grass;
+    Texture2DRgba8 grassNormal;
     Texture2DRgba8 rock;
+    Texture2DRgba8 rockNormal;
     Texture2DRgba8 bark;
+    Texture2DRgba8 barkNormal;
 };
 
 [[nodiscard]] MaterialTextureSet generateMaterialTextures(
     std::uint64_t seed,
     std::uint32_t size = 256);
+
+[[nodiscard]] Texture2DRgba8 loadPpm(const std::filesystem::path& path);
+
+[[nodiscard]] MaterialTextureSet loadMaterialTextureSet(
+    const std::filesystem::path& directory);
 
 }  // namespace natureview

@@ -151,6 +151,9 @@ if(APPLE)
         "-framework Metal"
         "-framework QuartzCore"
     )
+    target_compile_definitions(natureview_metal PRIVATE
+        NATUREVIEW_ASSET_DIR="${CMAKE_CURRENT_SOURCE_DIR}/assets"
+    )
 
     add_executable(natureview_audio_demo
         tools/macos/audio_live_demo.cpp
@@ -195,6 +198,9 @@ if(BUILD_TESTING)
 
     add_executable(material_texture_tests tests/material_texture_tests.cpp)
     target_link_libraries(material_texture_tests PRIVATE nature_preview)
+    target_compile_definitions(material_texture_tests PRIVATE
+        NATUREVIEW_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}"
+    )
     add_test(NAME material_texture_tests COMMAND material_texture_tests)
 
     if(WIN32)

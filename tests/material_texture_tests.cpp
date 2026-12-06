@@ -18,10 +18,12 @@ void expect(bool condition, const std::string& message) {
 
 void validate(
     const natureview::Texture2DRgba8& texture,
-    const std::string& name) {
-    expect(texture.width == 128 && texture.height == 128,
+    const std::string& name,
+    std::uint32_t expectedSize = 128) {
+    expect(texture.width == expectedSize && texture.height == expectedSize,
            name + " dimensions must match");
-    expect(texture.pixels.size() == 128U * 128U * 4U,
+    expect(texture.pixels.size() ==
+               static_cast<std::size_t>(expectedSize) * expectedSize * 4U,
            name + " must contain RGBA8 pixels");
     std::set<std::uint32_t> colors;
     for (std::size_t index = 0; index < texture.pixels.size(); index += 4) {
@@ -54,6 +56,20 @@ int main() {
            "bark texture must be deterministic");
     expect(first.grass.fingerprint() != different.grass.fingerprint(),
            "seed must change grass texture");
+
+    const auto loaded = natureview::loadMaterialTextureSet(
+        std::filesystem::path(NATUREVIEW_SOURCE_DIR) /
+        "assets/materials/runtime");
+    validate(loaded.grass, "loaded grass", 1024);
+    validate(loaded.rock, "loaded rock", 1024);
+    validate(loaded.bark, "loaded bark", 1024);
+    expect(loaded.grass.width == 1024 && loaded.rock.width == 1024 &&
+               loaded.bark.width == 1024,
+           "runtime assets must preserve 1K resolution");
+    expect(!loaded.grassNormal.pixels.empty() &&
+               !loaded.rockNormal.pixels.empty() &&
+               !loaded.barkNormal.pixels.empty(),
+           "runtime normal maps must load");
 
     if (failures != 0) {
         std::cerr << failures << " test(s) failed\n";

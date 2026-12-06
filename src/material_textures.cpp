@@ -2,7 +2,9 @@
 
 #include <algorithm>
 #include <cmath>
+#include <fstream>
 #include <numbers>
+#include <string>
 
 #include "nature/core/math.hpp"
 
@@ -94,6 +96,17 @@ Texture2DRgba8 allocateTexture(std::uint32_t size) {
     return texture;
 }
 
+Texture2DRgba8 allocateFlatNormal(std::uint32_t size) {
+    Texture2DRgba8 texture = allocateTexture(size);
+    for (std::size_t index = 0; index < texture.pixels.size(); index += 4) {
+        texture.pixels[index] = 128;
+        texture.pixels[index + 1] = 128;
+        texture.pixels[index + 2] = 255;
+        texture.pixels[index + 3] = 255;
+    }
+    return texture;
+}
+
 }  // namespace
 
 std::uint64_t Texture2DRgba8::fingerprint() const {
@@ -112,8 +125,11 @@ MaterialTextureSet generateMaterialTextures(
     size = std::clamp(size, 64U, 1024U);
     MaterialTextureSet textures{
         allocateTexture(size),
+        allocateFlatNormal(size),
         allocateTexture(size),
+        allocateFlatNormal(size),
         allocateTexture(size),
+        allocateFlatNormal(size),
     };
 
     for (std::uint32_t y = 0; y < size; ++y) {
@@ -159,6 +175,59 @@ MaterialTextureSet generateMaterialTextures(
         }
     }
     return textures;
+}
+
+Texture2DRgba8 loadPpm(const std::filesystem::path& path) {
+    std::ifstream input(path, std::ios::binary);
+    if (!input) {
+        return {};
+    }
+
+    std::string magic;
+    std::uint32_t width = 0;
+    std::uint32_t height = 0;
+    int maximumValue = 0;
+    input >> magic >> width >> height >> maximumValue;
+    input.get();
+    if (magic != "P6" || width == 0 || height == 0 ||
+        maximumValue != 255) {
+        return {};
+    }
+
+    std::vector<std::uint8_t> rgb(
+        static_cast<std::size_t>(width) * height * 3);
+    input.read(
+        reinterpret_cast<char*>(rgb.data()),
+        static_cast<std::streamsize>(rgb.size()));
+    if (input.gcount() != static_cast<std::streamsize>(rgb.size())) {
+        return {};
+    }
+
+    Texture2DRgba8 texture;
+    texture.width = width;
+    texture.height = height;
+    texture.pixels.resize(static_cast<std::size_t>(width) * height * 4);
+    for (std::size_t source = 0, destination = 0;
+         source < rgb.size();
+         source += 3, destination += 4) {
+        texture.pixels[destination] = rgb[source];
+        texture.pixels[destination + 1] = rgb[source + 1];
+        texture.pixels[destination + 2] = rgb[source + 2];
+        texture.pixels[destination + 3] = 255;
+    }
+    return texture;
+}
+
+MaterialTextureSet loadMaterialTextureSet(
+    const std::filesystem::path& directory) {
+    return {
+        loadPpm(directory / "grass_albedo.ppm"),
+        loadPpm(directory / "grass_normal.ppm"),
+        loadPpm(directory / "rock_albedo.ppm"),
+        loadPpm(directory / "rock_normal.ppm"),
+        loadPpm(directory / "bark_albedo.ppm"),
+        loadPpm(directory / "bark_normal.ppm"),
+    };
 }
 
 }  // namespace natureview
