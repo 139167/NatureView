@@ -15,8 +15,8 @@ HeroCameraPath::HeroCameraPath(const WorldDefinition& world) {
 
     for (int index = 0; index < pointCount; ++index) {
         const float z = firstZ + static_cast<float>(index) * spacing;
-        const float x = world.riverXAt(z) + 34.0F + 3.0F * std::sin(z * 0.0041F);
-        const float y = world.sampleHeight(x, z) + 1.95F;
+        const float x = world.riverXAt(z) + 29.0F + 2.0F * std::sin(z * 0.0041F);
+        const float y = world.sampleHeight(x, z) + 1.60F;
         points_.push_back({x, y, z});
     }
 
@@ -71,10 +71,9 @@ CameraState HeroCameraPath::sample(float viewDistanceMeters) const {
     state.position.z =
         lerp(points_[beginIndex].z, points_[endIndex].z, amount);
 
-    const std::size_t lookAheadIndex = std::min(beginIndex + 2, points_.size() - 1);
-    Vec3 lookDirection = points_[lookAheadIndex] - state.position;
-    lookDirection.x -= 26.0F;
-    lookDirection.y -= 0.5F;
+    // Near-field slice framing: bank at 0-8 m, water through the middle,
+    // far bank and forest at 30-60 m.
+    Vec3 lookDirection = {-0.45F, -0.10F, 0.88F};
     state.forward = normalize(lookDirection);
     return state;
 }

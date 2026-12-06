@@ -27,6 +27,7 @@
 #include "nature/core/simulation.hpp"
 #include "nature/render/preview_renderer.hpp"
 #include "nature/render/grass_field.hpp"
+#include "nature/render/pebble_field.hpp"
 #include "nature/render/material_textures.hpp"
 #include "nature/render/render_scene.hpp"
 #include "nature/render/vegetation_scene.hpp"
@@ -55,6 +56,11 @@ struct alignas(16) FrameUniforms {
 
 struct alignas(16) GpuTreeInstance {
     float positionAndHeight[4]{};
+    float parameters[4]{};
+};
+
+struct alignas(16) GpuPebbleInstance {
+    float positionScale[4]{};
     float parameters[4]{};
 };
 
@@ -635,6 +641,15 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             terrainVertexDescriptor);
+        id<MTLRenderPipelineState> pebblePipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView pebbles",
+            @"pebbleVertex",
+            @"pebbleFragment",
+            hdrFormat,
+            depthFormat,
+            terrainVertexDescriptor);
         id<MTLRenderPipelineState> treeBillboardPipeline = createPipeline(
             device,
             shaderLibrary,
@@ -858,6 +873,43 @@ int runMetalApp(const MetalAppOptions& options) {
                                       length:gpuShrubs.size() * sizeof(GpuTreeInstance)
                                      options:MTLResourceStorageModeShared];
 
+        const RenderMesh pebblePrototype = createPebblePrototype();
+        id<MTLBuffer> pebbleVertexBuffer = [device
+            newBufferWithBytes:pebblePrototype.vertices.data()
+                       length:pebblePrototype.vertices.size() * sizeof(RenderVertex)
+                      options:MTLResourceStorageModeShared];
+        id<MTLBuffer> pebbleIndexBuffer = [device
+            newBufferWithBytes:pebblePrototype.indices.data()
+                       length:pebblePrototype.indices.size() * sizeof(std::uint32_t)
+                      options:MTLResourceStorageModeShared];
+        constexpr NSUInteger pebbleCapacity = 260000;
+        id<MTLBuffer> pebbleInstanceBuffer = [device
+            newBufferWithLength:pebbleCapacity * sizeof(GpuPebbleInstance)
+                        options:MTLResourceStorageModeShared];
+        PebbleFieldSettings pebbleSettings;
+        PebbleField pebbleField = buildPebbleField(
+            simulation.world(), simulation.camera(), pebbleSettings);
+        Vec3 pebbleCenter = simulation.camera().position;
+        auto uploadPebbleField = [&](const PebbleField& field) {
+            const NSUInteger count =
+                std::min<NSUInteger>(field.pebbles.size(), pebbleCapacity);
+            auto* destination =
+                static_cast<GpuPebbleInstance*>([pebbleInstanceBuffer contents]);
+            for (NSUInteger index = 0; index < count; ++index) {
+                const PebbleInstance& pebble = field.pebbles[index];
+                destination[index].positionScale[0] = pebble.position.x;
+                destination[index].positionScale[1] = pebble.position.y;
+                destination[index].positionScale[2] = pebble.position.z;
+                destination[index].positionScale[3] = pebble.scaleMeters;
+                destination[index].parameters[0] = pebble.yawRadians;
+                destination[index].parameters[1] = pebble.tiltRadians;
+                destination[index].parameters[2] = pebble.colorVariant;
+                destination[index].parameters[3] = 0.0F;
+            }
+            return count;
+        };
+        NSUInteger pebbleInstanceCount = uploadPebbleField(pebbleField);
+
         GrassFieldSettings grassSettings;
         grassSettings.radiusMeters = 40.0F;
         grassSettings.cellMeters = 0.38F;
@@ -1036,6 +1088,17 @@ int runMetalApp(const MetalAppOptions& options) {
                     const Vec3 cameraPosition = simulation.camera().position;
                     const float offsetX = cameraPosition.x - grassCenter.x;
                     const float offsetZ = cameraPosition.z - grassCenter.z;
+                    const float pebbleOffsetX = cameraPosition.x - pebbleCenter.x;
+                    const float pebbleOffsetZ = cameraPosition.z - pebbleCenter.z;
+                    if (pebbleOffsetX * pebbleOffsetX + pebbleOffsetZ * pebbleOffsetZ >
+                        1.44F) {
+                        pebbleField = buildPebbleField(
+                            simulation.world(),
+                            simulation.camera(),
+                            pebbleSettings);
+                        pebbleInstanceCount = uploadPebbleField(pebbleField);
+                        pebbleCenter = cameraPosition;
+                    }
                     if (offsetX * offsetX + offsetZ * offsetZ > 4.0F) {
                         grassField = buildGrassField(
                             simulation.world(),
@@ -1339,6 +1402,32 @@ int runMetalApp(const MetalAppOptions& options) {
                                 vertexStart:0
                                 vertexCount:18
                               instanceCount:grassInstanceCount];
+                }
+
+                if (pebbleInstanceCount > 0) {
+                    [encoder setRenderPipelineState:pebblePipeline];
+                    [encoder setDepthStencilState:terrainDepthState];
+                    [encoder setCullMode:MTLCullModeNone];
+                    [encoder setVertexBuffer:pebbleVertexBuffer
+                                      offset:0
+                                     atIndex:0];
+                    [encoder setVertexBuffer:pebbleInstanceBuffer
+                                      offset:0
+                                     atIndex:2];
+                    [encoder setVertexBytes:&treeUniforms
+                                     length:sizeof(treeUniforms)
+                                    atIndex:1];
+                    [encoder setFragmentBytes:&treeUniforms
+                                       length:sizeof(treeUniforms)
+                                      atIndex:1];
+                    [encoder setFragmentTexture:shadowTexture atIndex:1];
+                    [encoder setFragmentTexture:rockTexture atIndex:5];
+                    [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                                        indexCount:pebblePrototype.indices.size()
+                                         indexType:MTLIndexTypeUInt32
+                                       indexBuffer:pebbleIndexBuffer
+                                 indexBufferOffset:0
+                                     instanceCount:pebbleInstanceCount];
                 }
 
                 [encoder endEncoding];
@@ -1697,6 +1786,7 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "distant_broadleaf_instances=" << gpuTrees[3].size() << '\n'
                   << "understory_instances=" << gpuShrubs.size() << '\n'
                   << "grass_instances=" << grassField.blades.size() << '\n'
+                  << "pebble_instances=" << pebbleField.pebbles.size() << '\n'
                   << "tree_billboards=" << (treeBillboardTexture != nil ? "true" : "false") << '\n';
         if (gpuTimedFrames > 0) {
             std::cout << "gpu_frame_ms="

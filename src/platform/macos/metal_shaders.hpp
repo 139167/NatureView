@@ -1191,6 +1191,134 @@ fragment float4 treeBillboardFragment(
     return float4(max(color, 0.0), 1.0);
 }
 
+// Split into two literals: a single raw string would exceed the 64 KiB
+// minimum length compilers must support.
+)METAL" R"METAL(
+
+struct PebbleInstance {
+    float4 positionScale;
+    float4 parameters;
+};
+
+struct PebbleOut {
+    float4 position [[position]];
+    float3 worldPosition;
+    float3 normal;
+    float2 uv;
+    float colorVariant;
+};
+
+vertex PebbleOut pebbleVertex(
+    VertexIn in [[stage_in]],
+    uint instanceID [[instance_id]],
+    constant PebbleInstance* instances [[buffer(2)]],
+    constant Uniforms& uniforms [[buffer(1)]])
+{
+    const PebbleInstance data = instances[instanceID];
+    const float scale = data.positionScale.w;
+    const float yaw = data.parameters.x;
+    const float tilt = data.parameters.y;
+
+    float3 local = in.position * scale;
+    float3 normal = in.normal;
+    const float ct = cos(tilt);
+    const float st = sin(tilt);
+    local = float3(local.x, local.y * ct - local.z * st, local.y * st + local.z * ct);
+    normal = float3(normal.x, normal.y * ct - normal.z * st, normal.y * st + normal.z * ct);
+    const float cy = cos(yaw);
+    const float sy = sin(yaw);
+    local = float3(local.x * cy - local.z * sy, local.y, local.x * sy + local.z * cy);
+    normal = float3(normal.x * cy - normal.z * sy, normal.y, normal.x * sy + normal.z * cy);
+
+    PebbleOut out;
+    out.worldPosition = data.positionScale.xyz + local;
+    out.position = uniforms.viewProjection * float4(out.worldPosition, 1.0);
+    out.normal = normalize(normal);
+    out.uv = in.uv;
+    out.colorVariant = data.parameters.z;
+    return out;
+}
+
+fragment float4 pebbleFragment(
+    PebbleOut in [[stage_in]],
+    constant Uniforms& uniforms [[buffer(1)]],
+    texture2d<float> rockTexture [[texture(5)]],
+    depth2d<float> shadowMap [[texture(1)]])
+{
+    constexpr sampler materialSampler(
+        coord::normalized,
+        address::repeat,
+        filter::linear,
+        mip_filter::linear,
+        max_anisotropy(4));
+
+    const float3 sunDirection = normalize(uniforms.sunDirection.xyz);
+    const float daylight = uniforms.skySettings.w;
+    const float cloudCover = uniforms.skySettings.z;
+    const float3 normal = normalize(in.normal);
+    const float3 viewDirection =
+        normalize(uniforms.cameraPosition.xyz - in.worldPosition);
+
+    float3 albedo = rockTexture.sample(
+        materialSampler,
+        in.worldPosition.xz * 4.0 + in.worldPosition.y * 0.8).rgb;
+    albedo *= mix(0.55, 1.20, in.colorVariant);
+    // River gravel is grey-blue, not warm dirt: keep the texture's structure
+    // but desaturate it hard.
+    const float stoneLuma = dot(albedo, float3(0.30, 0.59, 0.11));
+    albedo = mix(albedo, stoneLuma * float3(0.92, 0.96, 1.06), 0.78);
+
+    float diffuse = saturate(dot(normal, sunDirection));
+    diffuse *= cloudShadowVisibility(
+        in.worldPosition.xz,
+        uniforms.settings.z,
+        cloudCover);
+
+    float4 lightClip =
+        uniforms.lightViewProjection * float4(in.worldPosition, 1.0);
+    float3 lightNdc = lightClip.xyz / lightClip.w;
+    float2 shadowUv = float2(
+        lightNdc.x * 0.5 + 0.5,
+        0.5 - lightNdc.y * 0.5);
+    float visibility = 1.0;
+    if (all(shadowUv >= 0.0) && all(shadowUv <= 1.0) &&
+        lightNdc.z >= 0.0 && lightNdc.z <= 1.0) {
+        constexpr sampler shadowSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear,
+            compare_func::less_equal);
+        const float texelSize = uniforms.shadowSettings.x;
+        const float reference = lightNdc.z - uniforms.shadowSettings.y;
+        float visible = 0.0;
+        for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+                visible += shadowMap.sample_compare(
+                    shadowSampler,
+                    shadowUv + float2(x, y) * texelSize,
+                    reference);
+            }
+        }
+        visibility = visible / 9.0;
+    }
+
+    const float3 ambient = skyAmbient(normal, sunDirection, daylight, cloudCover);
+    const float3 direct = sunRadiance(sunDirection, cloudCover) *
+                          diffuse * mix(0.18, 1.0, visibility);
+    const float3 halfVector = normalize(viewDirection + sunDirection);
+    const float specular =
+        pow(saturate(dot(normal, halfVector)), 24.0) * 0.06;
+    float3 color = albedo * (ambient + direct) + specular * direct;
+    color = aerialPerspective(
+        color,
+        in.worldPosition,
+        uniforms.cameraPosition.xyz,
+        sunDirection,
+        daylight,
+        cloudCover);
+    return float4(max(color, 0.0), 1.0);
+}
+
 fragment float4 terrainFragment(
     VertexOut in [[stage_in]],
     constant Uniforms& uniforms [[buffer(1)]],

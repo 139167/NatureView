@@ -34,6 +34,7 @@ endif()
 
 add_library(nature_preview
     src/grass_field.cpp
+    src/pebble_field.cpp
     src/material_textures.cpp
     src/preview_renderer.cpp
     src/render_scene.cpp
@@ -141,6 +142,9 @@ if(APPLE)
         -Wall
         -Wextra
         -Wpedantic
+        # The MSL source is a large raw string; the 64 KiB guaranteed minimum
+        # is explicit here until shaders move to their own .metal files.
+        -Wno-overlength-strings
     )
     if(NATUREVIEW_WARNINGS_AS_ERRORS)
         target_compile_options(natureview_metal PRIVATE -Werror)
