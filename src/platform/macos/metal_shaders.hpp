@@ -1206,6 +1206,7 @@ struct PebbleOut {
     float3 normal;
     float2 uv;
     float colorVariant;
+    float wetness;
 };
 
 vertex PebbleOut pebbleVertex(
@@ -1236,13 +1237,14 @@ vertex PebbleOut pebbleVertex(
     out.normal = normalize(normal);
     out.uv = in.uv;
     out.colorVariant = data.parameters.z;
+    out.wetness = data.parameters.w;
     return out;
 }
 
 fragment float4 pebbleFragment(
     PebbleOut in [[stage_in]],
     constant Uniforms& uniforms [[buffer(1)]],
-    texture2d<float> rockTexture [[texture(5)]],
+    texture2d<float> gravelTexture [[texture(10)]],
     depth2d<float> shadowMap [[texture(1)]])
 {
     constexpr sampler materialSampler(
@@ -1259,14 +1261,16 @@ fragment float4 pebbleFragment(
     const float3 viewDirection =
         normalize(uniforms.cameraPosition.xyz - in.worldPosition);
 
-    float3 albedo = rockTexture.sample(
+    float3 albedo = gravelTexture.sample(
         materialSampler,
-        in.worldPosition.xz * 4.0 + in.worldPosition.y * 0.8).rgb;
-    albedo *= mix(0.55, 1.20, in.colorVariant);
+        in.worldPosition.xz * 6.0 + in.worldPosition.y * 0.8).rgb;
+    albedo *= mix(0.55, 1.00, in.colorVariant);
     // River gravel is grey-blue, not warm dirt: keep the texture's structure
     // but desaturate it hard.
     const float stoneLuma = dot(albedo, float3(0.30, 0.59, 0.11));
-    albedo = mix(albedo, stoneLuma * float3(0.92, 0.96, 1.06), 0.78);
+    albedo = mix(albedo, stoneLuma * float3(0.94, 0.95, 0.98), 0.25);
+    // Stones below the waterline are darker and glossier.
+    albedo *= (1.0 - in.wetness * 0.42) * 0.82;
 
     float diffuse = saturate(dot(normal, sunDirection));
     diffuse *= cloudShadowVisibility(
@@ -1307,7 +1311,8 @@ fragment float4 pebbleFragment(
                           diffuse * mix(0.18, 1.0, visibility);
     const float3 halfVector = normalize(viewDirection + sunDirection);
     const float specular =
-        pow(saturate(dot(normal, halfVector)), 24.0) * 0.06;
+        pow(saturate(dot(normal, halfVector)), mix(24.0, 90.0, in.wetness)) *
+        mix(0.06, 0.35, in.wetness);
     float3 color = albedo * (ambient + direct) + specular * direct;
     color = aerialPerspective(
         color,
@@ -1330,7 +1335,9 @@ fragment float4 terrainFragment(
     texture2d<float> barkTexture [[texture(6)]],
     texture2d<float> grassNormalTexture [[texture(7)]],
     texture2d<float> rockNormalTexture [[texture(8)]],
-    texture2d<float> barkNormalTexture [[texture(9)]])
+    texture2d<float> barkNormalTexture [[texture(9)]],
+    texture2d<float> gravelTexture [[texture(10)]],
+    texture2d<float> gravelNormalTexture [[texture(11)]])
 {
     float3 sunDirection = normalize(uniforms.sunDirection.xyz);
     float distanceToCamera = length(in.worldPosition - uniforms.cameraPosition.xyz);
@@ -1670,14 +1677,20 @@ fragment float4 terrainFragment(
             materialDetailFade * 0.80);
 
         // Gravel bank: the strip that actually meets the water is stones and
-        // wet sand, not lawn. Auxiliary wetness carries the river distance.
-        float bank = smoothstep(0.52, 0.92, wetness);
-        float gravelNoise = valueNoise(ground * 0.9 + float2(4.1, 17.3));
-        float3 gravel = mix(
-            float3(0.120, 0.108, 0.090),
-            float3(0.255, 0.235, 0.200),
-            gravelNoise * 0.7 + rockTexel * 0.3);
-        vegetation = mix(vegetation, gravel, bank * 0.88);
+        // wet sand, not lawn. Two texture frequencies plus the wet band give
+        // it the packed, darker look of a real river bar.
+        float bank = smoothstep(0.45, 0.90, wetness);
+        float3 gravel = gravelTexture.sample(materialSampler, ground * 2.2).rgb;
+        gravel = pow(max(gravel, 0.0), 1.35);
+        gravel = mix(gravel, gravel * float3(0.72, 0.74, 0.78), 0.50);
+        gravel *= 1.0 - wetness * 0.45;
+        vegetation = mix(vegetation, gravel, bank * 0.94);
+        float3 gravelNormalDetail =
+            gravelNormalTexture.sample(materialSampler, ground * 2.2).rgb * 2.0 - 1.0;
+        normal = normalize(normal + float3(
+            gravelNormalDetail.x,
+            0.0,
+            gravelNormalDetail.y) * 0.65 * bank);
         float3 grassNormal =
             grassNormalTexture.sample(materialSampler, ground * 0.075).rgb *
                 2.0 - 1.0;

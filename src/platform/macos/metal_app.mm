@@ -800,9 +800,22 @@ int runMetalApp(const MetalAppOptions& options) {
                 commandQueue,
                 materialTextures.barkNormal,
                 MTLPixelFormatRGBA8Unorm);
+        id<MTLTexture> gravelTexture =
+            createMaterialTexture(
+                device,
+                commandQueue,
+                materialTextures.gravel,
+                MTLPixelFormatRGBA8Unorm_sRGB);
+        id<MTLTexture> gravelNormalTexture =
+            createMaterialTexture(
+                device,
+                commandQueue,
+                materialTextures.gravelNormal,
+                MTLPixelFormatRGBA8Unorm);
         if (grassTexture == nil || grassNormalTexture == nil ||
             rockTexture == nil || rockNormalTexture == nil ||
-            barkTexture == nil || barkNormalTexture == nil) {
+            barkTexture == nil || barkNormalTexture == nil ||
+            gravelTexture == nil || gravelNormalTexture == nil) {
             std::cerr << "Failed to upload material textures\n";
             return 1;
         }
@@ -904,7 +917,7 @@ int runMetalApp(const MetalAppOptions& options) {
                 destination[index].parameters[0] = pebble.yawRadians;
                 destination[index].parameters[1] = pebble.tiltRadians;
                 destination[index].parameters[2] = pebble.colorVariant;
-                destination[index].parameters[3] = 0.0F;
+                destination[index].parameters[3] = pebble.wetness;
             }
             return count;
         };
@@ -1293,6 +1306,8 @@ int runMetalApp(const MetalAppOptions& options) {
                 [encoder setFragmentTexture:grassNormalTexture atIndex:7];
                 [encoder setFragmentTexture:rockNormalTexture atIndex:8];
                 [encoder setFragmentTexture:barkNormalTexture atIndex:9];
+                [encoder setFragmentTexture:gravelTexture atIndex:10];
+                [encoder setFragmentTexture:gravelNormalTexture atIndex:11];
                 [encoder drawPrimitives:MTLPrimitiveTypeTriangle
                             vertexStart:0
                             vertexCount:3];
@@ -1421,7 +1436,7 @@ int runMetalApp(const MetalAppOptions& options) {
                                        length:sizeof(treeUniforms)
                                       atIndex:1];
                     [encoder setFragmentTexture:shadowTexture atIndex:1];
-                    [encoder setFragmentTexture:rockTexture atIndex:5];
+                    [encoder setFragmentTexture:gravelTexture atIndex:10];
                     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                                         indexCount:pebblePrototype.indices.size()
                                          indexType:MTLIndexTypeUInt32
@@ -1464,6 +1479,8 @@ int runMetalApp(const MetalAppOptions& options) {
                 [waterEncoder setFragmentTexture:grassNormalTexture atIndex:7];
                 [waterEncoder setFragmentTexture:rockNormalTexture atIndex:8];
                 [waterEncoder setFragmentTexture:barkNormalTexture atIndex:9];
+                [waterEncoder setFragmentTexture:gravelTexture atIndex:10];
+                [waterEncoder setFragmentTexture:gravelNormalTexture atIndex:11];
                 FrameUniforms riverUniforms = frameUniforms(
                     simulation,
                     aspectRatio,

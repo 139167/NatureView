@@ -17,13 +17,14 @@ struct PebbleInstance {
     float yawRadians = 0.0F;
     float tiltRadians = 0.0F;
     float colorVariant = 0.0F;
+    float wetness = 0.0F;
 };
 
 struct PebbleFieldSettings {
-    float radiusMeters = 30.0F;
-    float cellMeters = 0.26F;
-    float bankDensity = 30.0F;    // stones per square metre on the wet bank
-    float meadowDensity = 0.9F;   // sparse stones scattered into the meadow
+    float radiusMeters = 22.0F;
+    float cellMeters = 0.12F;
+    float bankDensity = 110.0F;    // stones per square metre on the wet bank
+    float meadowDensity = 1.6F;   // sparse stones scattered into the meadow
     float terrainChunkMeters = 500.0F;
     std::uint32_t terrainVerticesPerSide = 33;
 };

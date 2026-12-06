@@ -131,6 +131,8 @@ MaterialTextureSet generateMaterialTextures(
         allocateFlatNormal(size),
         allocateTexture(size),
         allocateFlatNormal(size),
+        allocateTexture(size),
+        allocateFlatNormal(size),
     };
 
     for (std::uint32_t y = 0; y < size; ++y) {
@@ -258,6 +260,8 @@ MaterialTextureSet loadMaterialTextureSet(
         loadPpm(directory / "rock_normal.ppm"),
         loadPpm(directory / "bark_albedo.ppm"),
         loadPpm(directory / "bark_normal.ppm"),
+        loadPpm(directory / "gravel_albedo.ppm"),
+        loadPpm(directory / "gravel_normal.ppm"),
     };
 }
 

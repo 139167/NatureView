@@ -40,10 +40,10 @@ static void appendTriangle(
 
 RenderMesh createPebblePrototype() {
     RenderMesh mesh;
-    constexpr int sides = 8;
+    constexpr int sides = 6;
     // Irregular rim radii give the stone an asymmetric silhouette.
     const float rimRadius[sides] = {
-        0.52F, 0.47F, 0.55F, 0.50F, 0.44F, 0.53F, 0.49F, 0.51F,
+        0.52F, 0.46F, 0.55F, 0.48F, 0.44F, 0.53F,
     };
     for (int side = 0; side < sides; ++side) {
         const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
@@ -100,14 +100,14 @@ PebbleField buildPebbleField(
             const float beyondWater = riverDistance - halfWidth;
 
             float density = 0.0F;
-            if (beyondWater > 0.3F && beyondWater < 9.0F) {
+            if (beyondWater > 0.2F && beyondWater < 8.0F) {
                 // Wet gravel bar: dense, packed stones.
                 density = settings.bankDensity *
-                          (1.0F - smoothstep(6.0F, 9.0F, beyondWater));
-            } else if (beyondWater >= 9.0F && beyondWater < 30.0F) {
+                          (1.0F - smoothstep(5.5F, 8.0F, beyondWater));
+            } else if (beyondWater >= 8.0F && beyondWater < 26.0F) {
                 // Sparse stones thrown into the meadow edge.
                 density = settings.meadowDensity *
-                          (1.0F - smoothstep(20.0F, 30.0F, beyondWater));
+                          (1.0F - smoothstep(16.0F, 26.0F, beyondWater));
             }
             if (density <= 0.0F) {
                 continue;
@@ -148,10 +148,12 @@ PebbleField buildPebbleField(
                 if (ground < water + 0.03F) {
                     continue;
                 }
-                // Mostly small stones, a few cobbles.
+                // Mostly fine gravel; a couple of percent read as cobbles.
                 const float sizeHash = unitHash(seed ^ 0x33ULL);
-                const float scale =
-                    0.016F + sizeHash * sizeHash * sizeHash * 0.085F;
+                const float cobble = unitHash(seed ^ 0x77ULL);
+                const float scale = cobble < 0.025F
+                    ? 0.075F + sizeHash * 0.13F
+                    : 0.009F + sizeHash * sizeHash * sizeHash * 0.042F;
                 field.pebbles.push_back({
                     // Prototype spans y in [-0.20, +0.30]; seat it so the
                     // stone sits on the surface instead of inside it.
@@ -160,6 +162,7 @@ PebbleField buildPebbleField(
                     unitHash(seed ^ 0x44ULL) * 2.0F * kPi,
                     (unitHash(seed ^ 0x55ULL) - 0.5F) * 0.5F,
                     unitHash(seed ^ 0x66ULL),
+                    1.0F - smoothstep(0.5F, 4.0F, beyondWater),
                 });
             }
         }

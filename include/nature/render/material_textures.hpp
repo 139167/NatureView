@@ -21,6 +21,8 @@ struct MaterialTextureSet {
     Texture2DRgba8 rockNormal;
     Texture2DRgba8 bark;
     Texture2DRgba8 barkNormal;
+    Texture2DRgba8 gravel;
+    Texture2DRgba8 gravelNormal;
 };
 
 [[nodiscard]] MaterialTextureSet generateMaterialTextures(
