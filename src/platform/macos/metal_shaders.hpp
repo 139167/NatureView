@@ -1246,109 +1246,106 @@ fragment float4 terrainFragment(
             (ambient + sunRadiance(sunDirection, cloudCover) * diffuse *
                 mix(0.10, 1.0, shadowVisibility));
     } else if (uniforms.settings.x > 0.5) {
-        float time = uniforms.settings.z;
-        float2 flowA = float2(
-            in.uv.x * 15.0,
-            in.uv.y * 420.0 - time * 1.35);
-        float2 flowB = float2(
-            in.uv.x * 7.0 + 4.0,
-            in.uv.y * 190.0 - time * 0.62);
-        float slopeX =
-            cos(flowA.x * 1.3 + flowA.y) * 0.155 +
-            cos(flowB.y * 1.7 - flowB.x) * 0.230 +
-            cos(flowA.y * 3.1 + flowA.x * 0.7) * 0.055;
-        float slopeZ =
-            sin(flowA.y * 1.6 - flowA.x) * 0.290 +
-            sin(flowB.x * 1.2 + flowB.y) * 0.430 +
-            sin(flowB.y * 2.7 - flowB.x * 1.3) * 0.075;
-        float footprint = max(
+        const float time = uniforms.settings.z;
+        // Ripples: two flow fields stretched along the river, plus a fine chop.
+        const float2 flowA = float2(
+            in.uv.x * 11.0,
+            in.uv.y * 260.0 - time * 1.15);
+        const float2 flowB = float2(
+            in.uv.x * 5.0 + 4.0,
+            in.uv.y * 120.0 - time * 0.55);
+        const float slopeX =
+            cos(flowA.x * 1.3 + flowA.y) * 0.170 +
+            cos(flowB.y * 1.7 - flowB.x) * 0.240;
+        const float slopeZ =
+            sin(flowA.y * 1.6 - flowA.x) * 0.420 +
+            sin(flowB.x * 1.2 + flowB.y) * 0.560;
+        const float footprint = max(
             max(fwidth(flowA.x), fwidth(flowA.y)),
             max(fwidth(flowB.x), fwidth(flowB.y)));
-        float detailFade = 1.0 - smoothstep(0.20, 0.90, footprint);
-        float3 normal = normalize(float3(
-            -slopeX * detailFade,
+        const float detailFade = 1.0 - smoothstep(0.35, 1.40, footprint);
+        // Low-frequency swell so the surface still reads at distance.
+        const float swellX =
+            cos(in.uv.y * 34.0 - time * 0.55 + in.uv.x * 5.0) * 0.22;
+        const float swellZ =
+            sin(in.uv.y * 21.0 - time * 0.37 - in.uv.x * 7.0) * 0.26;
+        const float3 normal = normalize(float3(
+            -(slopeX * detailFade + swellX),
             1.0,
-            -slopeZ * detailFade));
+            -(slopeZ * detailFade + swellZ)));
 
-        float3 viewDirection =
+        const float3 viewDirection =
             normalize(uniforms.cameraPosition.xyz - in.worldPosition);
-        float3 reflected = reflect(viewDirection, normal);
-        float fresnel = 0.02 + 0.98 * pow(
-            1.0 - saturate(dot(viewDirection, normal)), 5.0);
-        float3 reflection = screenSpaceReflection(
+        // viewDirection points from the surface to the camera, so the mirror
+        // ray is reflect(-V, N); the opposite sign sends reflections below the
+        // water and makes the surface read as a flat dark band.
+        const float3 reflected = reflect(-viewDirection, normal);
+        const float facing = saturate(dot(viewDirection, normal));
+        const float fresnel = 0.02 + 0.98 * pow(1.0 - facing, 5.0);
+
+        constexpr sampler depthSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::nearest);
+        constexpr sampler colorSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear);
+
+        const float4 waterClip =
+            uniforms.viewProjection * float4(in.worldPosition, 1.0);
+        const float2 screenUv = float2(
+            waterClip.x / waterClip.w * 0.5 + 0.5,
+            0.5 - waterClip.y / waterClip.w * 0.5);
+        const float2 refractedUv = clamp(
+            screenUv + float2(slopeX, slopeZ) * 0.012,
+            float2(0.001),
+            float2(0.999));
+        const float bedDepth = reflectionDepth.sample(depthSampler, screenUv);
+        float opticalDepth = 3.5;
+        if (bedDepth < 0.9999) {
+            const float3 bedPosition =
+                reconstructWaterDepth(screenUv, bedDepth, uniforms);
+            opticalDepth = max(length(bedPosition - in.worldPosition), 0.05);
+        }
+        const float3 bedColor = reflectionColor.sample(colorSampler, refractedUv).rgb;
+
+        // Depth-dependent extinction: shallow water shows the bed, deep water
+        // settles into a cold green-blue scattering colour.
+        const float3 scattering = float3(0.030, 0.078, 0.076);
+        const float3 extinction = float3(0.62, 0.34, 0.27);
+        const float3 transmittance = exp(-extinction * opticalDepth);
+        const float3 refracted = mix(
+            bedColor,
+            scattering,
+            saturate(1.0 - transmittance.x));
+
+        // Screen-space reflection of the current frame (banks, trees) with an
+        // analytic sky fallback, so the water is never a flat colour band.
+        const float3 skyReflection = screenSpaceReflection(
             in.worldPosition,
             reflected,
             uniforms,
             reflectionColor,
             reflectionDepth);
-
-        constexpr sampler refractionColorSampler(
-            coord::normalized,
-            address::clamp_to_edge,
-            filter::linear);
-        constexpr sampler refractionDepthSampler(
-            coord::normalized,
-            address::clamp_to_edge,
-            filter::nearest);
-        float4 waterClip =
-            uniforms.viewProjection * float4(in.worldPosition, 1.0);
-        float2 screenUv = float2(
-            waterClip.x / waterClip.w * 0.5 + 0.5,
-            0.5 - waterClip.y / waterClip.w * 0.5);
-        float2 distortion =
-            float2(slopeX, slopeZ) * (0.010 + slopeX * 0.020);
-        float2 refractedUv = clamp(
-            screenUv + distortion,
-            float2(0.001),
-            float2(0.999));
-        float bedDepth = reflectionDepth.sample(
-            refractionDepthSampler,
-            screenUv);
-        float opticalDepth = 6.0;
-        if (bedDepth < 0.9999) {
-            float3 bedPosition =
-                reconstructWaterDepth(screenUv, bedDepth, uniforms);
-            opticalDepth = max(length(bedPosition - in.worldPosition), 0.05);
-        }
-        float absorption = 1.0 - exp(-opticalDepth * 0.26);
-        float3 bedColor = reflectionColor.sample(
-            refractionColorSampler,
-            refractedUv).rgb;
-        float3 opticalTint = float3(0.010, 0.052, 0.060);
-
-        float edge = abs(in.uv.x * 2.0 - 1.0);
-        float depthVariation = fbm(float2(
-            in.uv.y * 70.0 - time * 0.25,
-            edge * 4.0));
-        float3 deepWater = float3(0.004, 0.018, 0.028);
-        float3 shallowWater = float3(0.018, 0.085, 0.095);
-        float3 transmitted = mix(
-            bedColor,
-            opticalTint,
-            absorption * 0.76);
         float3 water = mix(
-            mix(shallowWater, deepWater, absorption),
-            transmitted,
-            0.24 + depthVariation * 0.36);
-        float reflectionAmount =
-            (0.05 + fresnel * 0.58) *
-            (0.65 + absorption * 0.35);
-        color = mix(
-            water,
-            reflection * float3(0.84, 0.91, 0.95),
-            saturate(reflectionAmount));
+            refracted,
+            skyReflection * float3(0.92, 0.96, 0.99),
+            saturate(0.10 + fresnel * 1.0));
 
-        float glint = pow(saturate(dot(reflected, sunDirection)), 320.0);
-        color += float3(1.0, 0.82, 0.55) * glint * 1.3;
+        const float glint = pow(saturate(dot(reflected, sunDirection)), 420.0);
+        water += sunRadiance(sunDirection, uniforms.skySettings.z) *
+                 glint * 0.55;
 
-        float foamNoise = valueNoise(float2(
-            in.uv.x * 22.0,
-            in.uv.y * 330.0 - time * 1.8));
-        float foamBand =
-            smoothstep(0.955, 0.998, edge) *
-            (0.10 + foamNoise * 0.55) *
-            smoothstep(0.40, 0.80, foamNoise);
-        color = mix(color, float3(0.50, 0.54, 0.52), foamBand * 0.22);
+        // Foam only where the water is shallow enough to break on the bed.
+        const float shallow = 1.0 - smoothstep(0.10, 0.85, opticalDepth);
+        const float foamNoise = fbm(float2(
+            in.uv.x * 18.0,
+            in.uv.y * 150.0 - time * 1.4));
+        const float foam = shallow * smoothstep(0.42, 0.86, foamNoise);
+        water = mix(water, float3(0.55, 0.58, 0.56), foam * 0.55);
+
+        color = water;
     } else {
         float3 normal = normalize(in.normal);
         float2 ground = in.worldPosition.xz;

@@ -73,8 +73,8 @@ CameraState HeroCameraPath::sample(float viewDistanceMeters) const {
 
     const std::size_t lookAheadIndex = std::min(beginIndex + 2, points_.size() - 1);
     Vec3 lookDirection = points_[lookAheadIndex] - state.position;
-    lookDirection.x -= 24.0F;
-    lookDirection.y -= 0.6F;
+    lookDirection.x -= 26.0F;
+    lookDirection.y -= 0.5F;
     state.forward = normalize(lookDirection);
     return state;
 }
