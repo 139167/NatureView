@@ -552,10 +552,12 @@ float3 screenSpaceReflection(
             uniforms.settings.z);
     }
 
-    float stepSize = 5.0;
-    for (int step = 0; step < 16; ++step) {
-        float3 position = origin + reflectedDirection * stepSize;
-        stepSize *= 1.22;
+    float stepSize = 0.6;
+    float travelled = 0.3;
+    for (int step = 0; step < 34; ++step) {
+        travelled += stepSize;
+        stepSize *= 1.13;
+        float3 position = origin + reflectedDirection * travelled;
         float4 clip = uniforms.viewProjection * float4(position, 1.0);
         if (clip.w <= 0.0) {
             break;
@@ -566,13 +568,18 @@ float3 screenSpaceReflection(
         if (any(uv < 0.0) || any(uv > 1.0)) {
             break;
         }
-        float rayDepth = clip.z / clip.w;
         float sampledDepth = sceneDepth.sample(depthSampler, uv);
         if (sampledDepth >= 0.9999) {
             continue;
         }
-        float depthDifference = rayDepth - sampledDepth;
-        if (depthDifference >= 0.0 && depthDifference < 0.035) {
+        // World-space thickness: robust against the non-linear depth buffer
+        // and fine enough to catch the far bank instead of only the sky.
+        float3 scenePosition =
+            reconstructWaterDepth(uv, sampledDepth, uniforms);
+        float rayDistance = length(position - uniforms.cameraPosition.xyz);
+        float sceneDistance = length(scenePosition - uniforms.cameraPosition.xyz);
+        float thickness = rayDistance - sceneDistance;
+        if (thickness >= 0.0 && thickness < 3.5) {
             float edgeFade =
                 smoothstep(0.0, 0.08, uv.x) *
                 (1.0 - smoothstep(0.92, 1.0, uv.x)) *
@@ -1738,12 +1745,27 @@ fragment float4 terrainFragment(
 
         // Screen-space reflection of the current frame (banks, trees) with an
         // analytic sky fallback, so the water is never a flat colour band.
-        const float3 skyReflection = screenSpaceReflection(
-            in.worldPosition,
+        // Analytic reflection: a grazing ray reflects the dark far bank,
+        // a steep ray reflects the sky. This reads better than a coarse SSR
+        // march and never produces patchy hits.
+        float3 skyReflection = skyRadiance(
             reflected,
-            uniforms,
-            reflectionColor,
-            reflectionDepth);
+            sunDirection,
+            uniforms.skySettings.z,
+            uniforms.skySettings.w,
+            uniforms.settings.w,
+            time);
+        // Ripple noise breaks the bank/sky seam so it never reads as a line.
+        const float seamNoise =
+            valueNoise(float2(in.uv.y * 42.0 - time * 0.7, in.uv.x * 9.0)) -
+            0.5;
+        const float skyWeight = smoothstep(
+            0.015,
+            0.16,
+            reflected.y + seamNoise * 0.085);
+        const float3 bankReflection =
+            float3(0.028, 0.046, 0.030) * (1.0 - cloudCover * 0.3);
+        skyReflection = mix(bankReflection, skyReflection, skyWeight);
         float3 water = mix(
             refracted,
             skyReflection * float3(0.86, 0.93, 1.0),
