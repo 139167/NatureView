@@ -1123,7 +1123,7 @@ vertex TreeBillboardOut treeBillboardVertex(
     out.worldPosition = position;
     out.uv = float2(corner.x, 1.0 - corner.y);
     // Three scanned firs share one atlas; the instance variant picks a slot.
-    out.atlasIndex = floor(saturate(instance.parameters.w) * 3.0);
+    out.atlasIndex = floor(saturate(instance.parameters.w) * 6.0);
     return out;
 }
 
@@ -1141,7 +1141,7 @@ fragment float4 treeBillboardFragment(
         lod_clamp(0.0, 3.5),
         max_anisotropy(4));
     const float2 atlasUv =
-        float2((in.uv.x + in.atlasIndex) / 3.0, in.uv.y);
+        float2((in.uv.x + in.atlasIndex) / 6.0, in.uv.y);
     const float4 texel = treeTexture.sample(treeSampler, atlasUv);
     if (texel.a < 0.30) {
         discard_fragment();
@@ -1547,7 +1547,7 @@ vertex TreeShadowBillboardOut treeBillboardShadowVertex(
     TreeShadowBillboardOut out;
     out.position = uniforms.lightViewProjection * float4(position, 1.0);
     out.uv = float2(corner.x, 1.0 - corner.y);
-    out.atlasIndex = floor(saturate(instance.parameters.w) * 3.0);
+    out.atlasIndex = floor(saturate(instance.parameters.w) * 6.0);
     return out;
 }
 
@@ -1562,7 +1562,7 @@ fragment void treeBillboardShadowFragment(
         mip_filter::linear,
         lod_clamp(0.0, 3.5));
     const float2 atlasUv =
-        float2((in.uv.x + in.atlasIndex) / 3.0, in.uv.y);
+        float2((in.uv.x + in.atlasIndex) / 6.0, in.uv.y);
     const float4 texel = treeTexture.sample(treeSampler, atlasUv);
     if (texel.a < 0.4) {
         discard_fragment();
