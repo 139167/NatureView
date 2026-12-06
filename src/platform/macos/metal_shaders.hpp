@@ -1324,6 +1324,215 @@ fragment float4 pebbleFragment(
     return float4(max(color, 0.0), 1.0);
 }
 
+struct GrassCardOut {
+    float4 position [[position]];
+    float2 uv;
+    float3 worldPosition;
+    float3 normal;
+    float3 tint;
+};
+
+// Alpha-cutout grass clumps: three crossed quads per instance, sharing the
+// instanced grass field with the geometric blade pipeline.
+vertex GrassCardOut grassCardVertex(
+    uint vertexID [[vertex_id]],
+    uint instanceID [[instance_id]],
+    constant GrassInstance* instances [[buffer(0)]],
+    constant Uniforms& uniforms [[buffer(1)]])
+{
+    const GrassInstance data = instances[instanceID];
+    const uint quad = vertexID / 6U;
+    const uint local = vertexID % 6U;
+    // Quad corners: 0 = bottom-left, 1 = bottom-right, 2 = top-left,
+    // 3 = bottom-right, 4 = top-right, 5 = top-left.
+    float2 corner = float2(0.0, 0.0);
+    if (local == 1U || local == 3U) {
+        corner = float2(1.0, 0.0);
+    } else if (local == 2U || local == 5U) {
+        corner = float2(0.0, 1.0);
+    } else if (local == 4U) {
+        corner = float2(1.0, 1.0);
+    }
+
+    const float3 base = data.positionHeight.xyz;
+    const float height = data.positionHeight.w;
+    const float width = height * 1.26;
+    const float phase = data.parameters.w;
+    const float angle =
+        data.parameters.y + static_cast<float>(quad) * 1.04719755;
+
+    const float3 right = float3(cos(angle), 0.0, sin(angle));
+    const float3 up = float3(0.0, 1.0, 0.0);
+
+    const float time = uniforms.settings.z;
+    const float windSpeed = saturate(uniforms.windSettings.y);
+    const float2 windDirection =
+        float2(cos(uniforms.windSettings.x), sin(uniforms.windSettings.x));
+    const float sway =
+        0.5 + 0.5 * sin(time * 1.9 + phase + dot(base.xz, float2(0.21, 0.13)));
+    const float bend =
+        (0.010 + windSpeed * 0.045) * height * (0.4 + sway);
+    const float3 windOffset =
+        float3(windDirection.x, 0.0, windDirection.y) * bend * corner.y * corner.y;
+
+    float3 position = base +
+        right * ((corner.x - 0.5) * width) +
+        up * (corner.y * height) +
+        windOffset;
+
+    GrassCardOut out;
+    out.position = uniforms.viewProjection * float4(position, 1.0);
+    out.worldPosition = position;
+    out.uv = float2(corner.x, 1.0 - corner.y);
+    const float3 faceNormal = float3(-sin(angle), 0.0, cos(angle));
+    out.normal = normalize(faceNormal * 0.55 + up * 0.85);
+    const float variation = data.colorParameters.x;
+    out.tint = mix(
+        float3(0.82, 0.92, 0.72),
+        float3(1.10, 1.05, 0.82),
+        variation);
+    return out;
+}
+
+fragment float4 grassCardFragment(
+    GrassCardOut in [[stage_in]],
+    constant Uniforms& uniforms [[buffer(1)]],
+    texture2d<float> grassTexture [[texture(12)]],
+    depth2d<float> shadowMap [[texture(1)]])
+{
+    constexpr sampler cardSampler(
+        coord::normalized,
+        address::clamp_to_edge,
+        filter::linear,
+        mip_filter::linear,
+        lod_clamp(0.0, 3.0),
+        max_anisotropy(4));
+    const float4 texel = grassTexture.sample(cardSampler, in.uv);
+    if (texel.a < 0.38) {
+        discard_fragment();
+    }
+
+    const float3 sunDirection = normalize(uniforms.sunDirection.xyz);
+    const float daylight = uniforms.skySettings.w;
+    const float cloudCover = uniforms.skySettings.z;
+    const float3 normal = normalize(in.normal);
+    const float3 viewDirection =
+        normalize(uniforms.cameraPosition.xyz - in.worldPosition);
+
+    float diffuse = saturate(dot(normal, sunDirection) * 0.6 + 0.4);
+    diffuse *= cloudShadowVisibility(
+        in.worldPosition.xz,
+        uniforms.settings.z,
+        cloudCover);
+
+    float4 lightClip =
+        uniforms.lightViewProjection * float4(in.worldPosition, 1.0);
+    float3 lightNdc = lightClip.xyz / lightClip.w;
+    float2 shadowUv = float2(
+        lightNdc.x * 0.5 + 0.5,
+        0.5 - lightNdc.y * 0.5);
+    float visibility = 1.0;
+    if (all(shadowUv >= 0.0) && all(shadowUv <= 1.0) &&
+        lightNdc.z >= 0.0 && lightNdc.z <= 1.0) {
+        constexpr sampler shadowSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear,
+            compare_func::less_equal);
+        const float texelSize = uniforms.shadowSettings.x;
+        const float reference = lightNdc.z - uniforms.shadowSettings.y;
+        float visible = 0.0;
+        for (int y = -1; y <= 1; ++y) {
+            for (int x = -1; x <= 1; ++x) {
+                visible += shadowMap.sample_compare(
+                    shadowSampler,
+                    shadowUv + float2(x, y) * texelSize,
+                    reference);
+            }
+        }
+        visibility = visible / 9.0;
+    }
+
+    const float backlight =
+        pow(saturate(dot(-viewDirection, sunDirection)), 4.0);
+    const float3 ambient =
+        skyAmbient(normal, sunDirection, daylight, cloudCover) * 0.95;
+    const float3 direct = sunRadiance(sunDirection, cloudCover) *
+        (diffuse * mix(0.18, 1.0, visibility) + backlight * 0.45);
+    float3 color = texel.rgb * in.tint * (ambient + direct);
+    color += texel.rgb * in.tint * backlight * 0.45;
+    color = aerialPerspective(
+        color,
+        in.worldPosition,
+        uniforms.cameraPosition.xyz,
+        sunDirection,
+        daylight,
+        cloudCover);
+    return float4(max(color, 0.0), 1.0);
+}
+
+struct TreeShadowBillboardOut {
+    float4 position [[position]];
+    float2 uv;
+    float atlasIndex;
+};
+
+vertex TreeShadowBillboardOut treeBillboardShadowVertex(
+    uint vertexID [[vertex_id]],
+    uint instanceID [[instance_id]],
+    constant TreeInstance* instances [[buffer(2)]],
+    constant Uniforms& uniforms [[buffer(1)]])
+{
+    const TreeInstance instance = instances[instanceID];
+    float2 corner = float2(0.0, 0.0);
+    if (vertexID == 1U) {
+        corner = float2(1.0, 0.0);
+    } else if (vertexID == 2U) {
+        corner = float2(0.0, 1.0);
+    } else if (vertexID == 3U) {
+        corner = float2(1.0, 0.0);
+    } else if (vertexID == 4U) {
+        corner = float2(1.0, 1.0);
+    } else if (vertexID == 5U) {
+        corner = float2(0.0, 1.0);
+    }
+
+    const float3 base = instance.positionAndHeight.xyz;
+    const float height = instance.positionAndHeight.w;
+    const float width = instance.parameters.y * 2.05;
+    const float3 toCamera = uniforms.cameraPosition.xyz - base;
+    const float2 facing = normalize(toCamera.xz + float2(0.0001, 0.0001));
+    const float3 side = float3(-facing.y, 0.0, facing.x);
+    const float3 up = float3(0.0, 1.0, 0.0);
+    const float3 position = base +
+        side * ((corner.x - 0.5) * width) +
+        up * (corner.y * height);
+
+    TreeShadowBillboardOut out;
+    out.position = uniforms.lightViewProjection * float4(position, 1.0);
+    out.uv = float2(corner.x, 1.0 - corner.y);
+    out.atlasIndex = floor(saturate(instance.parameters.w) * 3.0);
+    return out;
+}
+
+fragment void treeBillboardShadowFragment(
+    TreeShadowBillboardOut in [[stage_in]],
+    texture2d<float> treeTexture [[texture(10)]])
+{
+    constexpr sampler treeSampler(
+        coord::normalized,
+        address::clamp_to_edge,
+        filter::linear,
+        mip_filter::linear,
+        lod_clamp(0.0, 3.5));
+    const float2 atlasUv =
+        float2((in.uv.x + in.atlasIndex) / 3.0, in.uv.y);
+    const float4 texel = treeTexture.sample(treeSampler, atlasUv);
+    if (texel.a < 0.4) {
+        discard_fragment();
+    }
+}
+
 fragment float4 terrainFragment(
     VertexOut in [[stage_in]],
     constant Uniforms& uniforms [[buffer(1)]],

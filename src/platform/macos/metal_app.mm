@@ -261,18 +261,21 @@ FrameUniforms frameUniforms(
     uniforms.skySettings[3] =
         smoothstep(-4.0F, 18.0F, environment.sunElevationDegrees);
 
-    Vec3 lightFocus = camera.position + camera.forward * 700.0F;
-    lightFocus.y += 250.0F;
-    const Vec3 lightEye = lightFocus + sun * 3000.0F;
+    // Near-field slice: a tight shadow frustum around the camera gives
+    // centimetre-scale texels instead of three-metre blocks that read as
+    // ghost tree outlines on the bank.
+    Vec3 lightFocus = camera.position + camera.forward * 45.0F;
+    lightFocus.y += 2.0F;
+    const Vec3 lightEye = lightFocus + sun * 420.0F;
     const Vec3 lightUp =
         std::abs(dot(sun, {0.0F, 1.0F, 0.0F})) > 0.96F
             ? Vec3{0.0F, 0.0F, 1.0F}
             : Vec3{0.0F, 1.0F, 0.0F};
     const Matrix4 lightView = view(lightEye, lightFocus, lightUp);
     const Matrix4 lightProjection =
-        orthographic(-1600.0F, 1600.0F, -1600.0F, 1600.0F, 1.0F, 7000.0F);
+        orthographic(-90.0F, 90.0F, -90.0F, 90.0F, 1.0F, 900.0F);
     uniforms.lightViewProjection = multiply(lightProjection, lightView);
-    uniforms.shadowSettings[0] = 1.0F / 1024.0F;
+    uniforms.shadowSettings[0] = 1.0F / 2048.0F;
     uniforms.shadowSettings[1] = 0.0015F;
     uniforms.shadowSettings[2] = 1.0F;
     uniforms.shadowSettings[3] = 1.0F;
@@ -530,7 +533,7 @@ id<MTLDepthStencilState> createDepthState(id<MTLDevice> device, bool writeDepth)
 }
 
 id<MTLTexture> createShadowTexture(id<MTLDevice> device) {
-    constexpr NSUInteger shadowSize = 1024;
+    constexpr NSUInteger shadowSize = 2048;
     MTLTextureDescriptor* descriptor = [MTLTextureDescriptor
         texture2DDescriptorWithPixelFormat:MTLPixelFormatDepth32Float
                                      width:shadowSize
@@ -650,12 +653,30 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             terrainVertexDescriptor);
+        id<MTLRenderPipelineState> treeBillboardShadowPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView tree billboard shadows",
+            @"treeBillboardShadowVertex",
+            @"treeBillboardShadowFragment",
+            MTLPixelFormatInvalid,
+            depthFormat,
+            nil);
         id<MTLRenderPipelineState> treeBillboardPipeline = createPipeline(
             device,
             shaderLibrary,
             @"NatureView tree billboards",
             @"treeBillboardVertex",
             @"treeBillboardFragment",
+            hdrFormat,
+            depthFormat,
+            nil);
+        id<MTLRenderPipelineState> grassCardPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView grass cards",
+            @"grassCardVertex",
+            @"grassCardFragment",
             hdrFormat,
             depthFormat,
             nil);
@@ -674,15 +695,6 @@ int runMetalApp(const MetalAppOptions& options) {
             @"NatureView shadow",
             @"shadowVertex",
             nil,
-            MTLPixelFormatInvalid,
-            depthFormat,
-            terrainVertexDescriptor);
-        id<MTLRenderPipelineState> treeShadowPipeline = createPipeline(
-            device,
-            shaderLibrary,
-            @"NatureView tree shadows",
-            @"treeShadowVertex",
-            @"treeShadowFragment",
             MTLPixelFormatInvalid,
             depthFormat,
             terrainVertexDescriptor);
@@ -818,6 +830,19 @@ int runMetalApp(const MetalAppOptions& options) {
             gravelTexture == nil || gravelNormalTexture == nil) {
             std::cerr << "Failed to upload material textures\n";
             return 1;
+        }
+        const Texture2DRgba8 grassSprite = loadRgbaImage(
+            resolveAssetDirectory() / "foliage" / "grass_clump.rgba");
+        id<MTLTexture> grassCardTexture =
+            grassSprite.pixels.empty()
+                ? nil
+                : createMaterialTexture(
+                      device,
+                      commandQueue,
+                      grassSprite,
+                      MTLPixelFormatRGBA8Unorm_sRGB);
+        if (grassCardTexture == nil) {
+            std::cerr << "Warning: no grass sprite, keeping blade geometry\n";
         }
         const Texture2DRgba8 treeSprite = loadRgbaImage(
             resolveAssetDirectory() / "trees" / "fir_tree.rgba");
@@ -1247,24 +1272,32 @@ int runMetalApp(const MetalAppOptions& options) {
                                        indexBufferOffset:range.indexOffset *
                                                          sizeof(std::uint32_t)];
                 }
-                [shadowEncoder setRenderPipelineState:treeShadowPipeline];
-                for (std::size_t type = 0; type < 2; ++type) {
+                [shadowEncoder setRenderPipelineState:treeBillboardShadowPipeline];
+                [shadowEncoder setVertexBytes:&terrainUniforms
+                                      length:sizeof(terrainUniforms)
+                                     atIndex:1];
+                [shadowEncoder setFragmentTexture:treeBillboardTexture
+                                          atIndex:10];
+                for (std::size_t type = 0; type < gpuTrees.size(); ++type) {
                     if (gpuTrees[type].empty()) {
                         continue;
                     }
-                    [shadowEncoder setVertexBuffer:treeVertexBuffers[type]
-                                            offset:0
-                                           atIndex:0];
                     [shadowEncoder setVertexBuffer:treeInstanceBuffers[type]
                                             offset:0
                                            atIndex:2];
-                    [shadowEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
-                                              indexCount:
-                                                  treePrototypes[type]->indices.size()
-                                               indexType:MTLIndexTypeUInt32
-                                             indexBuffer:treeIndexBuffers[type]
-                                       indexBufferOffset:0
-                                           instanceCount:gpuTrees[type].size()];
+                    [shadowEncoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                      vertexStart:0
+                                      vertexCount:6
+                                    instanceCount:gpuTrees[type].size()];
+                }
+                if (shrubInstanceBuffer != nil) {
+                    [shadowEncoder setVertexBuffer:shrubInstanceBuffer
+                                            offset:0
+                                           atIndex:2];
+                    [shadowEncoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                      vertexStart:0
+                                      vertexCount:6
+                                    instanceCount:gpuShrubs.size()];
                 }
                 [shadowEncoder endEncoding];
 
@@ -1400,7 +1433,9 @@ int runMetalApp(const MetalAppOptions& options) {
                 }
 
                 if (grassInstanceCount > 0) {
-                    [encoder setRenderPipelineState:grassPipeline];
+                    [encoder setRenderPipelineState:
+                        grassCardTexture != nil ? grassCardPipeline
+                                                : grassPipeline];
                     [encoder setDepthStencilState:terrainDepthState];
                     [encoder setCullMode:MTLCullModeNone];
                     [encoder setVertexBuffer:grassInstanceBuffer
@@ -1413,6 +1448,10 @@ int runMetalApp(const MetalAppOptions& options) {
                                        length:sizeof(treeUniforms)
                                       atIndex:1];
                     [encoder setFragmentTexture:shadowTexture atIndex:1];
+                    if (grassCardTexture != nil) {
+                        [encoder setFragmentTexture:grassCardTexture
+                                            atIndex:12];
+                    }
                     [encoder drawPrimitives:MTLPrimitiveTypeTriangle
                                 vertexStart:0
                                 vertexCount:18

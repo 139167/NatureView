@@ -28,3 +28,13 @@ ffmpeg -i source/<name>.jpg -pix_fmt rgb24 runtime/<name>.ppm
 
 The renderer loads PPM directly. Normal maps use linear RGBA8 textures;
 albedo maps use sRGB RGBA8 textures.
+
+## Foliage sprites
+
+| Runtime sprite | Poly Haven asset | Source |
+| --- | --- | --- |
+| `assets/foliage/grass_clump.rgba` | [Grass Medium 01](https://polyhaven.com/a/grass_medium_01) | `grass_medium_01_diff_1k.png` + `grass_medium_01_alpha_1k.png`, cropped to a single clump |
+
+Sprites use the `NVRG` container (magic + width + height + top-down RGBA8) so the
+runtime needs no PNG decoder. Transparent texels carry a dark green bleed colour
+so mip levels never average the render background into the silhouette.
