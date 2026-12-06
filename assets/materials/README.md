@@ -12,6 +12,7 @@ Poly Haven assets are public-domain CC0. Attribution is not required.
 | Grass | [Aerial Grass Rock](https://polyhaven.com/a/aerial_grass_rock) | `aerial_grass_rock_diff_1k.jpg`, `aerial_grass_rock_nor_gl_1k.jpg` |
 | Rock | [Rocky Terrain](https://polyhaven.com/a/rocky_terrain) | `rocky_terrain_diff_1k.jpg`, `rocky_terrain_nor_gl_1k.jpg` |
 | Bark | [Tree Bark 03](https://polyhaven.com/a/tree_bark_03) | `tree_bark_03_diff_1k.jpg`, `tree_bark_03_nor_gl_1k.jpg` |
+| River gravel | [Pebble Ground 01](https://polyhaven.com/a/pebble_ground_01) | `pebble_ground_01_diff_1k.jpg`, `pebble_ground_01_nor_gl_1k.jpg` |
 
 All runtime textures are 1024 x 1024.
 
