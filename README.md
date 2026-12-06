@@ -4,7 +4,7 @@
 
 ![金色时段的河谷](docs/images/hero.jpg)
 
-*当前实际渲染帧（1920×1080，seed 139167）。这是进行中的画面：扫描冷杉、草簇、侵蚀地形与物理光照已接入，水面与色彩仍在推进。*
+*当前实际渲染帧（1920×1080，seed 139167，16:00）。这是进行中的画面：扫描冷杉、草簇、侵蚀地形与物理光照已接入，水面与色彩仍在推进。*
 
 ## 当前进度
 
@@ -130,7 +130,7 @@ cmake --build build --parallel
 
 ```sh
 ./build/natureview_metal --frames 2 --seconds 90 \
-  --time 17.2 --width 960 --height 540 --mute \
+  --time 16.0 --width 960 --height 540 --mute \
   --capture build/hero.ppm
 ```
 
