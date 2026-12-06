@@ -1268,9 +1268,11 @@ fragment float4 pebbleFragment(
     const float3 viewDirection =
         normalize(uniforms.cameraPosition.xyz - in.worldPosition);
 
+    // Sample the same gravel field the ground uses so stones sit in the bar
+    // instead of reading as scattered confetti.
     float3 albedo = gravelTexture.sample(
         materialSampler,
-        in.worldPosition.xz * 6.0 + in.worldPosition.y * 0.8).rgb;
+        in.worldPosition.xz * 2.2).rgb;
     albedo *= mix(0.55, 1.00, in.colorVariant);
     // River gravel is grey-blue, not warm dirt: keep the texture's structure
     // but desaturate it hard.
@@ -1318,8 +1320,7 @@ fragment float4 pebbleFragment(
                           diffuse * mix(0.18, 1.0, visibility);
     const float3 halfVector = normalize(viewDirection + sunDirection);
     const float specular =
-        pow(saturate(dot(normal, halfVector)), mix(24.0, 90.0, in.wetness)) *
-        mix(0.06, 0.35, in.wetness);
+        pow(saturate(dot(normal, halfVector)), 90.0) * in.wetness * 0.06;
     float3 color = albedo * (ambient + direct) + specular * direct;
     color = aerialPerspective(
         color,

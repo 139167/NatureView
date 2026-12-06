@@ -161,7 +161,7 @@ RenderScene buildRenderScene(
                         std::abs(x - world.riverXAt(z));
                     const float wetness = 1.0F - smoothstep(
                         world.riverHalfWidthAt(z) + 0.5F,
-                        world.riverHalfWidthAt(z) + 12.0F,
+                        world.riverHalfWidthAt(z) + 9.0F,
                         riverDistance);
                     chunk.mesh.vertices.push_back({
                         position,

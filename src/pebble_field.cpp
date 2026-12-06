@@ -151,9 +151,9 @@ PebbleField buildPebbleField(
                 // Mostly fine gravel; a couple of percent read as cobbles.
                 const float sizeHash = unitHash(seed ^ 0x33ULL);
                 const float cobble = unitHash(seed ^ 0x77ULL);
-                const float scale = cobble < 0.025F
-                    ? 0.075F + sizeHash * 0.13F
-                    : 0.009F + sizeHash * sizeHash * sizeHash * 0.042F;
+                const float scale = cobble < 0.04F
+                    ? 0.070F + sizeHash * 0.11F
+                    : 0.020F + sizeHash * sizeHash * 0.045F;
                 field.pebbles.push_back({
                     // Prototype spans y in [-0.20, +0.30]; seat it so the
                     // stone sits on the surface instead of inside it.

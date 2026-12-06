@@ -138,7 +138,7 @@ GrassField buildGrassField(
                 // beyond the waterline.
                 // The gravel bar occupies the first ~12 m; grass starts past it.
                 if (riverDistance <
-                    world.riverHalfWidthAt(pz) + 12.5F) {
+                    world.riverHalfWidthAt(pz) + 9.5F) {
                     continue;
                 }
                 if (groundHeight < world.riverHeightAt(pz) + 0.20F) {
