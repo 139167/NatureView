@@ -100,10 +100,10 @@ PebbleField buildPebbleField(
             const float beyondWater = riverDistance - halfWidth;
 
             float density = 0.0F;
-            if (beyondWater > 0.2F && beyondWater < 8.0F) {
+            if (beyondWater > 0.2F && beyondWater < 9.0F) {
                 // Wet gravel bar: dense, packed stones.
                 density = settings.bankDensity *
-                          (1.0F - smoothstep(5.5F, 8.0F, beyondWater));
+                          (1.0F - smoothstep(6.0F, 9.0F, beyondWater));
             } else if (beyondWater >= 8.0F && beyondWater < 26.0F) {
                 // Sparse stones thrown into the meadow edge.
                 density = settings.meadowDensity *
