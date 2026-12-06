@@ -466,6 +466,63 @@ VegetationScene buildVegetationScene(
         }
     }
 
+    // Riparian band: a fine, dense scatter along both banks so the river is
+    // lined with a real tree line instead of a few isolated sprites.
+    {
+        constexpr float riparianSpacing = 6.0F;
+        const int riparianGrid = static_cast<int>(
+            std::ceil(world.sizeMeters / riparianSpacing));
+        for (int gridZ = 0; gridZ < riparianGrid; ++gridZ) {
+            for (int gridX = 0; gridX < riparianGrid; ++gridX) {
+                const std::uint64_t cellSeed = mixBits(
+                    world.seed ^ 0x7c3f19a5d82e46b1ULL ^
+                    (static_cast<std::uint64_t>(gridX) << 32U) ^
+                    static_cast<std::uint64_t>(gridZ));
+                const float jitterX = unitHash(cellSeed ^ 0x11ULL) - 0.5F;
+                const float jitterZ = unitHash(cellSeed ^ 0x22ULL) - 0.5F;
+                const float x = -halfSize +
+                    (static_cast<float>(gridX) + 0.5F + jitterX * 0.9F) *
+                        riparianSpacing;
+                const float z = -halfSize +
+                    (static_cast<float>(gridZ) + 0.5F + jitterZ * 0.9F) *
+                        riparianSpacing;
+                if (std::abs(x) >= halfSize || std::abs(z) >= halfSize) {
+                    continue;
+                }
+                const float height = world.sampleHeight(x, z);
+                if (height < 6.0F || height > 900.0F) {
+                    continue;
+                }
+                const float riverDistance = std::abs(x - world.riverXAt(z));
+                const float beyondWater =
+                    riverDistance - world.riverHalfWidthAt(z);
+                if (beyondWater < 3.0F || beyondWater > 42.0F) {
+                    continue;
+                }
+                if (std::abs(x - (world.riverXAt(z) + 29.0F)) < 30.0F) {
+                    continue;
+                }
+                if (slopeNormalY(world, x, z) < 0.55F) {
+                    continue;
+                }
+                const float density =
+                    0.55F * (1.0F - smoothstep(28.0F, 42.0F, beyondWater));
+                if (unitHash(cellSeed ^ 0x33ULL) > density) {
+                    continue;
+                }
+                scene.instances.push_back({
+                    {x, height, z},
+                    7.0F + unitHash(cellSeed ^ 0x44ULL) * 7.5F,
+                    1.2F + unitHash(cellSeed ^ 0x55ULL) * 1.1F,
+                    unitHash(cellSeed ^ 0x66ULL) * 2.0F * std::numbers::pi_v<float>,
+                    unitHash(cellSeed ^ 0x77ULL) * 2.0F * std::numbers::pi_v<float>,
+                    unitHash(cellSeed ^ 0x88ULL),
+                    0U,
+                });
+            }
+        }
+    }
+
     // Understory pass: a finer, sparser scatter of young conifers along the
     // forest edge and the riverbank. Billboards are cheap, so this layer buys
     // a lot of apparent forest depth.
