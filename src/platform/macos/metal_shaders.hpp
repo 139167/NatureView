@@ -1556,9 +1556,10 @@ fragment float4 terrainFragment(
             0.0,
             detailNormal.y * 0.55) * materialDetailFade);
 
-        // Mid-scale relief: gullies and ridgelines that the 15 m terrain mesh
-        // cannot carry, faded out with distance to avoid shimmering.
-        float reliefFade = 1.0 - smoothstep(1200.0, 3200.0, distanceToCamera);
+        // Relief is split by distance: fine gullies only matter nearby, while
+        // distant ridges need their large forms so the slopes stop reading as
+        // fine brushed stripes.
+        float reliefFade = 1.0 - smoothstep(350.0, 1400.0, distanceToCamera);
         if (reliefFade > 0.01) {
             const float reliefStep = 1.6;
             float relief0 = fbm(ground * 0.042 + float2(7.2, 1.3));
@@ -1568,6 +1569,17 @@ fragment float4 terrainFragment(
                 (relief0 - reliefX) * 2.2,
                 0.0,
                 (relief0 - reliefZ) * 2.2) * reliefFade);
+        }
+        float broadFade = 1.0 - smoothstep(1600.0, 4200.0, distanceToCamera);
+        if (broadFade > 0.01) {
+            const float broadStep = 12.0;
+            float broad0 = fbm(ground * 0.0065 + float2(31.7, 9.1));
+            float broadX = fbm((ground + float2(broadStep, 0.0)) * 0.0065 + float2(31.7, 9.1));
+            float broadZ = fbm((ground + float2(0.0, broadStep)) * 0.0065 + float2(31.7, 9.1));
+            normal = normalize(normal + float3(
+                (broad0 - broadX) * 3.4,
+                0.0,
+                (broad0 - broadZ) * 3.4) * broadFade);
         }
         color = mix(vegetation, stone, saturate(rock));
 
