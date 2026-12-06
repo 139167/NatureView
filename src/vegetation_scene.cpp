@@ -251,7 +251,7 @@ RenderMesh createDistantConiferPrototype() {
 
 RenderMesh createDistantBroadleafPrototype() {
     RenderMesh mesh;
-    constexpr int sides = 6;
+    constexpr int sides = 7;
     constexpr float trunkRadius = 0.055F;
     constexpr float trunkTop = 0.34F;
     for (int side = 0; side < sides; ++side) {
@@ -267,21 +267,48 @@ RenderMesh createDistantBroadleafPrototype() {
         appendTriangle(mesh, bottom0, top0, top1, 0.0F);
     }
 
-    constexpr float crownCenter = 0.68F;
-    constexpr float crownTop = 1.00F;
-    constexpr float crownBottom = 0.30F;
-    constexpr float crownRadius = 1.05F;
+    // Rounded crown built from stacked rings so the silhouette stays organic
+    // instead of reading as a diamond at close range.
+    struct Ring {
+        float y;
+        float radius;
+    };
+    constexpr Ring rings[] = {
+        {0.30F, 0.34F},
+        {0.44F, 0.72F},
+        {0.60F, 0.94F},
+        {0.76F, 0.92F},
+        {0.90F, 0.62F},
+    };
+    constexpr int ringCount = static_cast<int>(sizeof(rings) / sizeof(rings[0]));
+    for (int ring = 0; ring + 1 < ringCount; ++ring) {
+        for (int side = 0; side < sides; ++side) {
+            const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
+                                 static_cast<float>(sides);
+            const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
+                                 static_cast<float>(sides);
+            const Vec3 a = {std::cos(angle0) * rings[ring].radius, rings[ring].y,
+                            std::sin(angle0) * rings[ring].radius};
+            const Vec3 b = {std::cos(angle1) * rings[ring].radius, rings[ring].y,
+                            std::sin(angle1) * rings[ring].radius};
+            const Vec3 c = {std::cos(angle0) * rings[ring + 1].radius, rings[ring + 1].y,
+                            std::sin(angle0) * rings[ring + 1].radius};
+            const Vec3 d = {std::cos(angle1) * rings[ring + 1].radius, rings[ring + 1].y,
+                            std::sin(angle1) * rings[ring + 1].radius};
+            appendTriangle(mesh, a, c, b, 1.0F);
+            appendTriangle(mesh, b, c, d, 1.0F);
+        }
+    }
     for (int side = 0; side < sides; ++side) {
         const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
                              static_cast<float>(sides);
         const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
                              static_cast<float>(sides);
-        const Vec3 ring0 = {std::cos(angle0) * crownRadius, crownCenter, std::sin(angle0) * crownRadius};
-        const Vec3 ring1 = {std::cos(angle1) * crownRadius, crownCenter, std::sin(angle1) * crownRadius};
-        const Vec3 top = {0.0F, crownTop, 0.0F};
-        const Vec3 bottom = {0.0F, crownBottom, 0.0F};
-        appendTriangle(mesh, ring0, top, ring1, 1.0F);
-        appendTriangle(mesh, ring0, ring1, bottom, 1.0F);
+        const Vec3 a = {std::cos(angle0) * rings[ringCount - 1].radius, rings[ringCount - 1].y,
+                        std::sin(angle0) * rings[ringCount - 1].radius};
+        const Vec3 b = {std::cos(angle1) * rings[ringCount - 1].radius, rings[ringCount - 1].y,
+                        std::sin(angle1) * rings[ringCount - 1].radius};
+        appendTriangle(mesh, a, Vec3{0.0F, 1.0F, 0.0F}, b, 1.0F);
     }
     return mesh;
 }
