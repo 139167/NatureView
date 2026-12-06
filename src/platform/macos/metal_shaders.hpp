@@ -1805,12 +1805,12 @@ fragment float4 terrainFragment(
             mip_filter::linear,
             lod_clamp(0.0, 2.0));
         const float2 mirrorUv = clamp(
-            screenUv + float2(slopeX, slopeZ) * 0.035,
+            screenUv + float2(slopeX, slopeZ) * 0.022,
             float2(0.002),
             float2(0.998));
         const float4 mirrored = mirrorColorTexture.sample(mirrorSampler, mirrorUv);
         // Water reflections are never a perfect mirror: soften and tint.
-        const float3 reflectedTint = mirrored.rgb * float3(0.82, 0.90, 0.86);
+        const float3 reflectedTint = mirrored.rgb * float3(0.72, 0.84, 0.92);
         const float mirrorAmount =
             smoothstep(0.05, 0.6, mirrored.a) * 0.88;
         skyReflection = mix(skyReflection, reflectedTint, mirrorAmount);

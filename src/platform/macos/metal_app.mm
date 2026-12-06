@@ -1334,6 +1334,15 @@ int runMetalApp(const MetalAppOptions& options) {
                         simulation.camera(),
                         aspectRatio);
 
+                // The mirror only needs the ground near the water for the bank
+                // reflection; drawing the whole valley again doubles geometry.
+                const std::vector<std::uint32_t> mirrorChunks =
+                    selectVisibleTerrainChunks(
+                        scene,
+                        simulation.camera(),
+                        aspectRatio,
+                        260.0F);
+
                 // Planar reflection: mirror the scene about the water plane.
                 const float waterY = simulation.world().riverHeightAt(
                     simulation.camera().position.z);
@@ -1414,7 +1423,7 @@ int runMetalApp(const MetalAppOptions& options) {
                                               atIndex:10];
                     [mirrorEncoder setFragmentTexture:gravelNormalTexture
                                               atIndex:11];
-                    for (const std::uint32_t chunkIndex : visibleChunks) {
+                    for (const std::uint32_t chunkIndex : mirrorChunks) {
                         const DrawRange& range = mesh.terrainRanges[chunkIndex];
                         [mirrorEncoder
                             drawIndexedPrimitives:MTLPrimitiveTypeTriangle
