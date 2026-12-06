@@ -379,7 +379,7 @@ float3 aerialPerspective(
     float distanceToCamera = length(worldPosition - cameraPosition);
     float height =
         0.5 * (max(worldPosition.y, 0.0) + max(cameraPosition.y, 0.0));
-    float density = 0.00030 * exp(-height / 700.0);
+    float density = 0.00024 * exp(-height / 760.0);
     float amount = 1.0 - exp(-density * distanceToCamera);
     float3 viewDirection = normalize(worldPosition - cameraPosition);
     float3 haze = skyDome(viewDirection, sunDirection, daylight, cloud);
@@ -1373,7 +1373,7 @@ fragment float4 terrainFragment(
 
         // Depth-dependent extinction: shallow water shows the bed, deep water
         // settles into a cold green-blue scattering colour.
-        const float3 scattering = float3(0.030, 0.078, 0.076);
+        const float3 scattering = float3(0.020, 0.052, 0.062);
         const float3 extinction = float3(0.62, 0.34, 0.27);
         const float3 transmittance = exp(-extinction * opticalDepth);
         const float3 refracted = mix(
@@ -1391,8 +1391,8 @@ fragment float4 terrainFragment(
             reflectionDepth);
         float3 water = mix(
             refracted,
-            skyReflection * float3(0.92, 0.96, 0.99),
-            saturate(0.10 + fresnel * 1.0));
+            skyReflection * float3(0.86, 0.93, 1.0),
+            saturate(0.12 + fresnel * 1.05));
 
         const float glint = pow(saturate(dot(reflected, sunDirection)), 420.0);
         water += sunRadiance(sunDirection, uniforms.skySettings.z) *
@@ -1488,7 +1488,7 @@ fragment float4 terrainFragment(
             float3(0.014, 0.030, 0.012),
             float3(0.040, 0.064, 0.022),
             0.5 + 0.5 * canopyNoise);
-        vegetation = mix(vegetation, canopyColor, canopyAmount * 0.90);
+        vegetation = mix(vegetation, canopyColor, canopyAmount * 0.62);
 
         float3 stone = mix(
             float3(0.090, 0.078, 0.063),
