@@ -1469,6 +1469,7 @@ fragment float4 terrainFragment(
         // one flat carpet in the near field.
         float nearMottle = valueNoise(ground * 0.85 + float2(13.7, 5.1));
         vegetation *= 0.90 + nearMottle * 0.20;
+
         vegetation *= 1.0 - wetness * 0.18;
 
         // Between the meadow and the alpine zone the slopes carry a dark,
@@ -1519,6 +1520,16 @@ fragment float4 terrainFragment(
             1.0,
             0.55 + rockLuminance * 1.30,
             materialDetailFade * 0.80);
+
+        // Gravel bank: the strip that actually meets the water is stones and
+        // wet sand, not lawn. Auxiliary wetness carries the river distance.
+        float bank = smoothstep(0.52, 0.92, wetness);
+        float gravelNoise = valueNoise(ground * 0.9 + float2(4.1, 17.3));
+        float3 gravel = mix(
+            float3(0.120, 0.108, 0.090),
+            float3(0.255, 0.235, 0.200),
+            gravelNoise * 0.7 + rockTexel * 0.3);
+        vegetation = mix(vegetation, gravel, bank * 0.88);
         float3 grassNormal =
             grassNormalTexture.sample(materialSampler, ground * 0.075).rgb *
                 2.0 - 1.0;
