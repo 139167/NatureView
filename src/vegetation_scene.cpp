@@ -461,10 +461,77 @@ VegetationScene buildVegetationScene(
         }
     }
 
+    // Understory pass: a finer, sparser scatter of young conifers along the
+    // forest edge and the riverbank. Billboards are cheap, so this layer buys
+    // a lot of apparent forest depth.
+    constexpr float shrubSpacing = 8.0F;
+    const int shrubGridSize = static_cast<int>(
+        std::ceil(world.sizeMeters / shrubSpacing));
+    scene.understory.reserve(
+        static_cast<std::size_t>(shrubGridSize) * shrubGridSize / 10);
+    for (int gridZ = 0; gridZ < shrubGridSize; ++gridZ) {
+        for (int gridX = 0; gridX < shrubGridSize; ++gridX) {
+            const std::uint64_t cellSeed = mixBits(
+                world.seed ^ 0x51d7a3c9264b8fe1ULL ^
+                (static_cast<std::uint64_t>(gridX) << 32U) ^
+                static_cast<std::uint64_t>(gridZ));
+            const float jitterX = unitHash(cellSeed ^ 0x11ULL) - 0.5F;
+            const float jitterZ = unitHash(cellSeed ^ 0x22ULL) - 0.5F;
+            const float x = -halfSize +
+                (static_cast<float>(gridX) + 0.5F + jitterX * 0.9F) * shrubSpacing;
+            const float z = -halfSize +
+                (static_cast<float>(gridZ) + 0.5F + jitterZ * 0.9F) * shrubSpacing;
+            if (std::abs(x) >= halfSize || std::abs(z) >= halfSize) {
+                continue;
+            }
+            const float height = world.sampleHeight(x, z);
+            if (height < 6.0F || height > 960.0F) {
+                continue;
+            }
+            const float riverDistance = std::abs(x - world.riverXAt(z));
+            if (riverDistance < world.riverHalfWidthAt(z) + 1.2F) {
+                continue;
+            }
+            const float normalY = slopeNormalY(world, x, z);
+            if (normalY < 0.52F) {
+                continue;
+            }
+            const float forestField =
+                forestNoise.fbm(x * 0.0021F, z * 0.0021F, 4);
+            const float edge = smoothstep(0.05F, 0.40F, forestField);
+            const float riparian = 1.0F - smoothstep(
+                world.riverHalfWidthAt(z) + 2.0F,
+                world.riverHalfWidthAt(z) + 34.0F,
+                riverDistance);
+            const float density =
+                0.030F + 0.34F * edge + 0.40F * edge * riparian;
+            if (unitHash(cellSeed ^ 0x33ULL) > density) {
+                continue;
+            }
+            const float shrubHeight =
+                0.70F + unitHash(cellSeed ^ 0x44ULL) * 1.70F;
+            scene.understory.push_back({
+                {x, height, z},
+                shrubHeight,
+                0.30F + unitHash(cellSeed ^ 0x55ULL) * 0.16F,
+                unitHash(cellSeed ^ 0x66ULL) * 2.0F * std::numbers::pi_v<float>,
+                unitHash(cellSeed ^ 0x77ULL) * 2.0F * std::numbers::pi_v<float>,
+                unitHash(cellSeed ^ 0x88ULL),
+                0U,
+            });
+        }
+    }
+
     std::uint64_t fingerprint = kFnvOffset;
     hashCombine(fingerprint, world.fingerprint);
     hashCombine(fingerprint, settings.spacingMeters);
     hashCombine(fingerprint, static_cast<std::uint64_t>(scene.instances.size()));
+    hashCombine(fingerprint, static_cast<std::uint64_t>(scene.understory.size()));
+    for (const TreeInstance& shrub : scene.understory) {
+        hashCombine(fingerprint, shrub.position.x);
+        hashCombine(fingerprint, shrub.position.z);
+        hashCombine(fingerprint, shrub.heightMeters);
+    }
     for (const TreeInstance& tree : scene.instances) {
         hashCombine(fingerprint, tree.position.x);
         hashCombine(fingerprint, tree.position.y);

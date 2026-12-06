@@ -835,6 +835,27 @@ int runMetalApp(const MetalAppOptions& options) {
                 static_cast<std::size_t>(tree.prototypeIndex) + (near ? 0U : 2U);
             gpuTrees[slot].push_back(gpuTree);
         }
+        std::vector<GpuTreeInstance> gpuShrubs;
+        gpuShrubs.reserve(vegetation.understory.size());
+        for (const TreeInstance& shrub : vegetation.understory) {
+            GpuTreeInstance gpuTree;
+            gpuTree.positionAndHeight[0] = shrub.position.x;
+            gpuTree.positionAndHeight[1] = shrub.position.y;
+            gpuTree.positionAndHeight[2] = shrub.position.z;
+            gpuTree.positionAndHeight[3] = shrub.heightMeters;
+            gpuTree.parameters[0] = shrub.yawRadians;
+            gpuTree.parameters[1] = shrub.canopyRadiusMeters;
+            gpuTree.parameters[2] = shrub.windPhase;
+            gpuTree.parameters[3] = shrub.colorVariant;
+            gpuShrubs.push_back(gpuTree);
+        }
+        id<MTLBuffer> shrubInstanceBuffer =
+            gpuShrubs.empty()
+                ? nil
+                : [device newBufferWithBytes:gpuShrubs.data()
+                                      length:gpuShrubs.size() * sizeof(GpuTreeInstance)
+                                     options:MTLResourceStorageModeShared];
+
         GrassFieldSettings grassSettings;
         grassSettings.radiusMeters = 38.0F;
         grassSettings.cellMeters = 0.45F;
@@ -1263,6 +1284,15 @@ int runMetalApp(const MetalAppOptions& options) {
                                     vertexCount:6
                                   instanceCount:gpuTrees[type].size()];
                     }
+                    if (shrubInstanceBuffer != nil) {
+                        [encoder setVertexBuffer:shrubInstanceBuffer
+                                          offset:0
+                                         atIndex:2];
+                        [encoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                    vertexStart:0
+                                    vertexCount:6
+                                  instanceCount:gpuShrubs.size()];
+                    }
                 } else {
                     for (std::size_t type = 0; type < treePrototypes.size(); ++type) {
                         if (gpuTrees[type].empty()) {
@@ -1612,6 +1642,7 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "broadleaf_instances=" << gpuTrees[1].size() << '\n'
                   << "distant_conifer_instances=" << gpuTrees[2].size() << '\n'
                   << "distant_broadleaf_instances=" << gpuTrees[3].size() << '\n'
+                  << "understory_instances=" << gpuShrubs.size() << '\n'
                   << "grass_instances=" << grassField.blades.size() << '\n'
                   << "tree_billboards=" << (treeBillboardTexture != nil ? "true" : "false") << '\n';
         if (captureSucceeded && !options.capturePath.empty()) {

@@ -30,6 +30,8 @@ struct VegetationScene {
     // Cheap silhouettes used once a tree is far from the camera corridor.
     std::array<RenderMesh, 2> distantPrototypes;
     std::vector<TreeInstance> instances;
+    // Young conifers and riparian shrubs that give the tree line depth.
+    std::vector<TreeInstance> understory;
     std::uint64_t fingerprint = 0;
 };
 
