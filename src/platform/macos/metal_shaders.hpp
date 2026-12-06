@@ -379,7 +379,7 @@ float3 aerialPerspective(
     float distanceToCamera = length(worldPosition - cameraPosition);
     float height =
         0.5 * (max(worldPosition.y, 0.0) + max(cameraPosition.y, 0.0));
-    float density = 0.00016 * exp(-height / 850.0);
+    float density = 0.00030 * exp(-height / 700.0);
     float amount = 1.0 - exp(-density * distanceToCamera);
     float3 viewDirection = normalize(worldPosition - cameraPosition);
     float3 haze = skyDome(viewDirection, sunDirection, daylight, cloud);
