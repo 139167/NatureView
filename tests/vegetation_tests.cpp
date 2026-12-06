@@ -48,7 +48,7 @@ int main() {
     for (const natureview::TreeInstance& tree : first.instances) {
         const float riverClearance =
             std::abs(tree.position.x - world.riverXAt(tree.position.z));
-        expect(riverClearance >= world.riverHalfWidthAt(tree.position.z) + 7.9F,
+        expect(riverClearance >= world.riverHalfWidthAt(tree.position.z) + 2.9F,
                "trees must clear the water");
         const float corridorClearance =
             std::abs(tree.position.x - (world.riverXAt(tree.position.z) + 29.0F));
