@@ -1283,7 +1283,7 @@ int runMetalApp(const MetalAppOptions& options) {
                 [prefilterEncoder setRenderPipelineState:bloomPrefilterPipeline];
                 [prefilterEncoder setFragmentTexture:hdrTexture atIndex:0];
                 BloomPrefilterUniforms prefilterUniforms;
-                prefilterUniforms.threshold = 0.85F;
+                prefilterUniforms.threshold = 1.55F;
                 prefilterUniforms.softKnee = 0.40F;
                 [prefilterEncoder setFragmentBytes:&prefilterUniforms
                                             length:sizeof(prefilterUniforms)
@@ -1361,7 +1361,7 @@ int runMetalApp(const MetalAppOptions& options) {
                         0.55F;
                 TonemapUniforms tonemapUniforms;
                 tonemapUniforms.exposure = exposure;
-                tonemapUniforms.bloomIntensity = 0.42F;
+                tonemapUniforms.bloomIntensity = 0.24F;
                 tonemapUniforms.contrast = 1.06F;
                 tonemapUniforms.saturation = 1.08F;
                 tonemapUniforms.vignette = 0.16F;

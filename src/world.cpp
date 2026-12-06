@@ -48,6 +48,188 @@ private:
     float phaseC_;
 };
 
+
+class HeightField {
+public:
+    HeightField(std::vector<float>& heights, std::uint32_t resolution)
+        : heights_(heights), resolution_(resolution) {}
+
+    [[nodiscard]] float sample(float gridX, float gridZ) const {
+        const float maxIndex = static_cast<float>(resolution_ - 1);
+        const float x = clamp(gridX, 0.0F, maxIndex);
+        const float z = clamp(gridZ, 0.0F, maxIndex);
+        const auto x0 = static_cast<std::uint32_t>(x);
+        const auto z0 = static_cast<std::uint32_t>(z);
+        const std::uint32_t x1 = std::min(x0 + 1, resolution_ - 1);
+        const std::uint32_t z1 = std::min(z0 + 1, resolution_ - 1);
+        const float fx = x - static_cast<float>(x0);
+        const float fz = z - static_cast<float>(z0);
+        const float south = lerp(at(x0, z0), at(x1, z0), fx);
+        const float north = lerp(at(x0, z1), at(x1, z1), fx);
+        return lerp(south, north, fz);
+    }
+
+    [[nodiscard]] Vec2 gradient(float gridX, float gridZ) const {
+        const float left = sample(gridX - 1.0F, gridZ);
+        const float right = sample(gridX + 1.0F, gridZ);
+        const float south = sample(gridX, gridZ - 1.0F);
+        const float north = sample(gridX, gridZ + 1.0F);
+        return {(right - left) * 0.5F, (north - south) * 0.5F};
+    }
+
+    void deposit(float gridX, float gridZ, float amount) {
+        const float maxIndex = static_cast<float>(resolution_ - 1);
+        const float x = clamp(gridX, 0.0F, maxIndex);
+        const float z = clamp(gridZ, 0.0F, maxIndex);
+        const auto x0 = static_cast<std::uint32_t>(x);
+        const auto z0 = static_cast<std::uint32_t>(z);
+        const std::uint32_t x1 = std::min(x0 + 1, resolution_ - 1);
+        const std::uint32_t z1 = std::min(z0 + 1, resolution_ - 1);
+        const float fx = x - static_cast<float>(x0);
+        const float fz = z - static_cast<float>(z0);
+        at(x0, z0) += amount * (1.0F - fx) * (1.0F - fz);
+        at(x1, z0) += amount * fx * (1.0F - fz);
+        at(x0, z1) += amount * (1.0F - fx) * fz;
+        at(x1, z1) += amount * fx * fz;
+    }
+
+    void erodeBrush(float gridX, float gridZ, float amount) {
+        constexpr int radius = 2;
+        constexpr float falloff = 2.0F;
+        float weightSum = 0.0F;
+        for (int offsetZ = -radius; offsetZ <= radius; ++offsetZ) {
+            for (int offsetX = -radius; offsetX <= radius; ++offsetX) {
+                const float distance = std::sqrt(
+                    static_cast<float>(offsetX * offsetX + offsetZ * offsetZ));
+                weightSum += std::max(0.0F, falloff - distance);
+            }
+        }
+        if (weightSum <= 0.0F) {
+            return;
+        }
+        for (int offsetZ = -radius; offsetZ <= radius; ++offsetZ) {
+            for (int offsetX = -radius; offsetX <= radius; ++offsetX) {
+                const float distance = std::sqrt(
+                    static_cast<float>(offsetX * offsetX + offsetZ * offsetZ));
+                const float weight = std::max(0.0F, falloff - distance);
+                if (weight <= 0.0F) {
+                    continue;
+                }
+                const int x = static_cast<int>(gridX) + offsetX;
+                const int z = static_cast<int>(gridZ) + offsetZ;
+                if (x < 0 || z < 0 ||
+                    x >= static_cast<int>(resolution_) ||
+                    z >= static_cast<int>(resolution_)) {
+                    continue;
+                }
+                at(static_cast<std::uint32_t>(x), static_cast<std::uint32_t>(z)) -=
+                    amount * weight / weightSum;
+            }
+        }
+    }
+
+private:
+    [[nodiscard]] float& at(std::uint32_t x, std::uint32_t z) {
+        return heights_[static_cast<std::size_t>(z) * resolution_ + x];
+    }
+    [[nodiscard]] float at(std::uint32_t x, std::uint32_t z) const {
+        return heights_[static_cast<std::size_t>(z) * resolution_ + x];
+    }
+
+    std::vector<float>& heights_;
+    std::uint32_t resolution_;
+};
+
+// Droplet-based hydraulic erosion: every drop follows the gradient, picks up
+// sediment where it accelerates and drops it where the slope flattens. The
+// result is the dendritic gully/ridge structure real mountain slopes have.
+template <typename SpawnAllowed>
+void erodeHeights(
+    std::vector<float>& heights,
+    std::uint32_t resolution,
+    std::uint64_t seed,
+    SpawnAllowed spawnAllowed) {
+    HeightField field(heights, resolution);
+    std::uint64_t randomState = mixBits(seed ^ 0x9f4b2d8c1e7305a7ULL);
+    auto nextUnit = [&randomState]() {
+        randomState = mixBits(randomState + 0x9e3779b97f4a7c15ULL);
+        return static_cast<float>(randomState >> 40U) * (1.0F / 16777216.0F);
+    };
+
+    constexpr int dropletCount = 90000;
+    constexpr int maxSteps = 40;
+    constexpr float inertia = 0.06F;
+    constexpr float capacityFactor = 2.4F;
+    constexpr float erodeSpeed = 0.28F;
+    constexpr float depositSpeed = 0.30F;
+    constexpr float evaporate = 0.015F;
+    constexpr float gravity = 6.0F;
+    constexpr float minSlope = 0.01F;
+    const float maxIndex = static_cast<float>(resolution - 1);
+
+    for (int droplet = 0; droplet < dropletCount; ++droplet) {
+        float positionX = nextUnit() * (maxIndex - 2.0F) + 1.0F;
+        float positionZ = nextUnit() * (maxIndex - 2.0F) + 1.0F;
+        if (!spawnAllowed(positionX, positionZ)) {
+            continue;
+        }
+        Vec2 direction{0.0F, 0.0F};
+        float speed = 1.0F;
+        float water = 1.0F;
+        float sediment = 0.0F;
+
+        for (int step = 0; step < maxSteps; ++step) {
+            const Vec2 gradient = field.gradient(positionX, positionZ);
+            const float height = field.sample(positionX, positionZ);
+            direction = {direction.x * inertia - gradient.x * (1.0F - inertia),
+                         direction.z * inertia - gradient.z * (1.0F - inertia)};
+            const float magnitude =
+                std::sqrt(direction.x * direction.x + direction.z * direction.z);
+            if (magnitude < 1.0e-6F) {
+                break;
+            }
+            direction = {direction.x / magnitude, direction.z / magnitude};
+
+            const float nextX = positionX + direction.x;
+            const float nextZ = positionZ + direction.z;
+            if (nextX < 1.0F || nextZ < 1.0F ||
+                nextX >= maxIndex - 1.0F || nextZ >= maxIndex - 1.0F) {
+                break;
+            }
+            const float nextHeight = field.sample(nextX, nextZ);
+            const float heightDelta = nextHeight - height;
+            const float capacity =
+                std::max(-heightDelta, minSlope) * speed * water * capacityFactor;
+
+            if (sediment > capacity || heightDelta > 0.0F) {
+                const float deposit = heightDelta > 0.0F
+                    ? std::min(heightDelta, sediment)
+                    : (sediment - capacity) * depositSpeed;
+                sediment -= deposit;
+                field.deposit(positionX, positionZ, deposit);
+            } else {
+                const float amount =
+                    std::min((capacity - sediment) * erodeSpeed, -heightDelta);
+                field.erodeBrush(positionX, positionZ, amount);
+                sediment += amount;
+            }
+
+            speed = std::sqrt(std::max(
+                0.0F, speed * speed + heightDelta * gravity));
+            water *= (1.0F - evaporate);
+            positionX = nextX;
+            positionZ = nextZ;
+            if (water < 0.01F) {
+                break;
+            }
+        }
+    }
+
+    for (float& height : heights) {
+        height = clamp(height, -20.0F, 2600.0F);
+    }
+}
+
 }  // namespace
 
 float WorldDefinition::sampleHeight(float x, float z) const {
@@ -165,6 +347,29 @@ WorldDefinition generateHeroWorld(std::uint64_t seed) {
             world.heights[index] =
                 river.waterHeight + channel + mountain + ridgeline + broadVariation +
                 localVariation;
+        }
+    }
+
+    // Erode the slopes, then keep the river corridor exactly as generated so
+    // the waterline still meets the river mesh. The blend makes the transition
+    // from the smooth valley floor to the eroded mountains continuous.
+    const std::vector<float> smoothHeights = world.heights;
+    erodeHeights(
+        world.heights,
+        kTerrainResolution,
+        seed,
+        [](float, float) { return true; });
+    for (std::uint32_t row = 0; row < kTerrainResolution; ++row) {
+        const float z = -halfSize + static_cast<float>(row) * cellSize;
+        const RiverGeometry river = riverRule.at(z);
+        for (std::uint32_t column = 0; column < kTerrainResolution; ++column) {
+            const float x = -halfSize + static_cast<float>(column) * cellSize;
+            const float distanceToRiver = std::abs(x - river.x);
+            const float blend = smoothstep(75.0F, 210.0F, distanceToRiver);
+            const auto index =
+                static_cast<std::size_t>(row) * kTerrainResolution + column;
+            world.heights[index] = lerp(
+                smoothHeights[index], world.heights[index], blend);
         }
     }
 
