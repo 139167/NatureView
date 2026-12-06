@@ -1450,8 +1450,8 @@ fragment float4 terrainFragment(
         float rock = saturate(cliff * 0.92 + alpineBand * 0.92 +
                               smoothstep(0.62, 0.88, meso) * 0.18 +
                               scree * 0.22);
-        float3 lush = float3(0.070, 0.112, 0.042);
-        float3 dry = float3(0.150, 0.142, 0.082);
+        float3 lush = float3(0.084, 0.118, 0.058);
+        float3 dry = float3(0.168, 0.152, 0.104);
         // Large dry meadows and gravelly clearings break the lawn-like
         // uniformity the reference photo never has.
         float dryness = smoothstep(
