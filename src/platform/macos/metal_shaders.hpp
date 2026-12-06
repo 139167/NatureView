@@ -49,6 +49,11 @@ struct BloomBlurUniforms {
     float4 parameters;
 };
 
+struct TaaUniforms {
+    float4x4 previousViewProjection;
+    float4 parameters;
+};
+
 struct SsaoUniforms {
     float4 cameraPosition;
     float4 cameraRight;
@@ -822,6 +827,62 @@ fragment float4 tonemapFragment(
     float vignette = 1.0 -
         uniforms.vignette * smoothstep(0.18, 0.72, length(centered) * 1.35);
     return float4(saturate(color * vignette), 1.0);
+}
+
+// Temporal resolve: reproject last frame's colour through the previous view
+// projection, clamp it to the local neighbourhood and blend with the current
+// jittered frame.
+fragment float4 taaFragment(
+    TonemapOut in [[stage_in]],
+    texture2d<float> currentColor [[texture(0)]],
+    depth2d<float> sceneDepth [[texture(1)]],
+    texture2d<float> historyColor [[texture(2)]],
+    constant TaaUniforms& taa [[buffer(0)]],
+    constant Uniforms& uniforms [[buffer(1)]])
+{
+    constexpr sampler nearestSampler(
+        coord::normalized,
+        address::clamp_to_edge,
+        filter::nearest);
+    constexpr sampler linearSampler(
+        coord::normalized,
+        address::clamp_to_edge,
+        filter::linear);
+
+    const float2 texel = float2(taa.parameters.y, taa.parameters.z);
+    const float2 uv = in.position.xy * texel;
+    const float depth = sceneDepth.sample(nearestSampler, uv);
+    const float3 worldPosition =
+        reconstructWaterDepth(uv, depth, uniforms);
+    const float4 previousClip =
+        taa.previousViewProjection * float4(worldPosition, 1.0);
+    const float2 previousUv =
+        previousClip.xy / max(previousClip.w, 1.0e-6) * float2(0.5, -0.5) + 0.5;
+
+    const float3 current = currentColor.sample(linearSampler, uv).rgb;
+
+    float3 minimum = current;
+    float3 maximum = current;
+    for (int y = -1; y <= 1; ++y) {
+        for (int x = -1; x <= 1; ++x) {
+            const float3 neighbour = currentColor.sample(
+                linearSampler, uv + float2(x, y) * texel).rgb;
+            minimum = min(minimum, neighbour);
+            maximum = max(maximum, neighbour);
+        }
+    }
+
+    const bool valid =
+        taa.parameters.w < 0.5 &&
+        previousUv.x >= 0.0 && previousUv.x <= 1.0 &&
+        previousUv.y >= 0.0 && previousUv.y <= 1.0 &&
+        depth < 0.9999;
+    float3 history = historyColor.sample(
+        linearSampler, clamp(previousUv, 0.0, 1.0)).rgb;
+    history = clamp(history, minimum, maximum);
+
+    const float blend = valid ? taa.parameters.x : 1.0;
+    return float4(mix(history, current, blend), 1.0);
 }
 
 struct GrassInstance {

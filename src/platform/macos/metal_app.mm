@@ -83,6 +83,11 @@ struct alignas(16) BloomBlurUniforms {
     float parameters[4]{};
 };
 
+struct alignas(16) TaaUniforms {
+    Matrix4 previousViewProjection;
+    float parameters[4]{};  // x = blend, y/z = texel, w = reset
+};
+
 struct alignas(16) SsaoUniforms {
     float cameraPosition[4]{};
     float cameraRight[4]{};
@@ -103,6 +108,17 @@ struct CombinedMesh {
     std::vector<DrawRange> terrainRanges;
     DrawRange riverRange;
 };
+
+float halton(std::uint32_t index, std::uint32_t base) {
+    float result = 0.0F;
+    float fraction = 1.0F;
+    while (index > 0) {
+        fraction /= static_cast<float>(base);
+        result += fraction * static_cast<float>(index % base);
+        index /= base;
+    }
+    return result;
+}
 
 Matrix4 multiply(const Matrix4& lhs, const Matrix4& rhs) {
     Matrix4 result;
@@ -178,7 +194,9 @@ FrameUniforms frameUniforms(
     const NatureSimulation& simulation,
     float aspectRatio,
     float material,
-    float fogDensity) {
+    float fogDensity,
+    float jitterX = 0.0F,
+    float jitterY = 0.0F) {
     const CameraState& camera = simulation.camera();
     const EnvironmentState& environment = simulation.environment();
     const float elevation = environment.sunElevationDegrees * kPi / 180.0F;
@@ -189,11 +207,14 @@ FrameUniforms frameUniforms(
         horizontal * std::sin(environment.sunAzimuthRadians),
     });
 
-    const Matrix4 projection = perspective(
+    Matrix4 projection = perspective(
         camera.verticalFovDegrees * kPi / 180.0F,
         aspectRatio,
         0.1F,
         8000.0F);
+    // Sub-pixel jitter for temporal anti-aliasing (clip-space offset).
+    projection.values[12] += jitterX;
+    projection.values[13] += jitterY;
     const Matrix4 cameraView =
         view(camera.position, camera.position + camera.forward * 200.0F, {0.0F, 1.0F, 0.0F});
 
@@ -657,6 +678,15 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             nil);
+        id<MTLRenderPipelineState> taaPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView TAA resolve",
+            @"tonemapVertex",
+            @"taaFragment",
+            hdrFormat,
+            MTLPixelFormatInvalid,
+            nil);
         id<MTLRenderPipelineState> tonemapPipeline = createPipeline(
             device,
             shaderLibrary,
@@ -943,6 +973,10 @@ int runMetalApp(const MetalAppOptions& options) {
         id<MTLTexture> reflectionColorHistory = nil;
         id<MTLTexture> reflectionDepthHistory = nil;
         id<MTLTexture> ssaoTexture = nil;
+        id<MTLTexture> taaResolved = nil;
+        id<MTLTexture> taaHistory = nil;
+        Matrix4 previousViewProjection{};
+        bool taaReset = true;
         id<MTLTexture> bloomTextureA = nil;
         id<MTLTexture> bloomTextureB = nil;
         id<MTLCommandBuffer> lastCommandBuffer = nil;
@@ -1036,6 +1070,11 @@ int runMetalApp(const MetalAppOptions& options) {
                         createHdrTexture(device, bloomWidth, bloomHeight);
                     ssaoTexture =
                         createSsaoTexture(device, bloomWidth, bloomHeight);
+                    taaResolved =
+                        createHdrTexture(device, drawableWidth, drawableHeight);
+                    taaHistory =
+                        createHdrTexture(device, drawableWidth, drawableHeight);
+                    taaReset = true;
                 }
                 if (reflectionColorHistory == nil ||
                     reflectionDepthHistory == nil ||
@@ -1050,11 +1089,22 @@ int runMetalApp(const MetalAppOptions& options) {
 
                 const float aspectRatio =
                     static_cast<float>(drawableWidth) / static_cast<float>(drawableHeight);
+                const std::uint32_t jitterIndex = renderedFrames % 8U;
+                float jitterX = 0.0F;
+                float jitterY = 0.0F;
+                if (options.capturePath.empty()) {
+                    jitterX = (halton(jitterIndex + 1U, 2U) - 0.5F) * 2.0F /
+                              static_cast<float>(drawableWidth);
+                    jitterY = (halton(jitterIndex + 1U, 3U) - 0.5F) * 2.0F /
+                              static_cast<float>(drawableHeight);
+                }
                 FrameUniforms terrainUniforms = frameUniforms(
                     simulation,
                     aspectRatio,
                     0.0F,
-                    simulation.environment().fogDensityPerMeter);
+                    simulation.environment().fogDensityPerMeter,
+                    jitterX,
+                    jitterY);
 
                 id<MTLCommandBuffer> commandBuffer = [commandQueue commandBuffer];
                 MTLRenderPassDescriptor* shadowPass =
@@ -1185,7 +1235,9 @@ int runMetalApp(const MetalAppOptions& options) {
                     simulation,
                     aspectRatio,
                     2.0F,
-                    simulation.environment().fogDensityPerMeter);
+                    simulation.environment().fogDensityPerMeter,
+                    jitterX,
+                    jitterY);
                 [encoder setRenderPipelineState:treePipeline];
                 [encoder setDepthStencilState:terrainDepthState];
                 [encoder setCullMode:MTLCullModeNone];
@@ -1290,7 +1342,9 @@ int runMetalApp(const MetalAppOptions& options) {
                     simulation,
                     aspectRatio,
                     1.0F,
-                    simulation.environment().fogDensityPerMeter);
+                    simulation.environment().fogDensityPerMeter,
+                    jitterX,
+                    jitterY);
                 riverUniforms.waterSettings[0] = 1.0F;
                 [waterEncoder setVertexBytes:&riverUniforms
                                       length:sizeof(riverUniforms)
@@ -1305,6 +1359,44 @@ int runMetalApp(const MetalAppOptions& options) {
                                   indexBufferOffset:mesh.riverRange.indexOffset *
                                                     sizeof(std::uint32_t)];
                 [waterEncoder endEncoding];
+
+                MTLRenderPassDescriptor* taaPass =
+                    [MTLRenderPassDescriptor renderPassDescriptor];
+                taaPass.colorAttachments[0].texture = taaResolved;
+                taaPass.colorAttachments[0].loadAction = MTLLoadActionDontCare;
+                taaPass.colorAttachments[0].storeAction = MTLStoreActionStore;
+                id<MTLRenderCommandEncoder> taaEncoder =
+                    [commandBuffer renderCommandEncoderWithDescriptor:taaPass];
+                [taaEncoder setViewport:viewport];
+                [taaEncoder setRenderPipelineState:taaPipeline];
+                [taaEncoder setFragmentTexture:hdrTexture atIndex:0];
+                [taaEncoder setFragmentTexture:depthTexture atIndex:1];
+                [taaEncoder setFragmentTexture:taaHistory atIndex:2];
+                TaaUniforms taaUniforms;
+                taaUniforms.previousViewProjection = previousViewProjection;
+                taaUniforms.parameters[0] = 0.12F;
+                taaUniforms.parameters[1] =
+                    1.0F / static_cast<float>(drawableWidth);
+                taaUniforms.parameters[2] =
+                    1.0F / static_cast<float>(drawableHeight);
+                taaUniforms.parameters[3] = taaReset ? 1.0F : 0.0F;
+                [taaEncoder setFragmentBytes:&taaUniforms
+                                      length:sizeof(taaUniforms)
+                                     atIndex:0];
+                [taaEncoder setFragmentBytes:&terrainUniforms
+                                      length:sizeof(terrainUniforms)
+                                     atIndex:1];
+                [taaEncoder drawPrimitives:MTLPrimitiveTypeTriangle
+                               vertexStart:0
+                               vertexCount:3];
+                [taaEncoder endEncoding];
+
+                id<MTLBlitCommandEncoder> taaBlit =
+                    [commandBuffer blitCommandEncoder];
+                [taaBlit copyFromTexture:taaResolved toTexture:taaHistory];
+                [taaBlit endEncoding];
+                previousViewProjection = terrainUniforms.viewProjection;
+                taaReset = false;
 
                 const MTLViewport bloomViewport{
                     0.0,
@@ -1344,7 +1436,7 @@ int runMetalApp(const MetalAppOptions& options) {
                     [commandBuffer renderCommandEncoderWithDescriptor:prefilterPass];
                 [prefilterEncoder setViewport:bloomViewport];
                 [prefilterEncoder setRenderPipelineState:bloomPrefilterPipeline];
-                [prefilterEncoder setFragmentTexture:hdrTexture atIndex:0];
+                [prefilterEncoder setFragmentTexture:taaResolved atIndex:0];
                 BloomPrefilterUniforms prefilterUniforms;
                 prefilterUniforms.threshold = 1.55F;
                 prefilterUniforms.softKnee = 0.40F;
@@ -1406,7 +1498,7 @@ int runMetalApp(const MetalAppOptions& options) {
                     [commandBuffer renderCommandEncoderWithDescriptor:compositePass];
                 [compositeEncoder setViewport:viewport];
                 [compositeEncoder setRenderPipelineState:tonemapPipeline];
-                [compositeEncoder setFragmentTexture:hdrTexture atIndex:0];
+                [compositeEncoder setFragmentTexture:taaResolved atIndex:0];
                 [compositeEncoder setFragmentTexture:bloomTextureA atIndex:1];
                 [compositeEncoder setFragmentTexture:ssaoTexture atIndex:2];
                 const float exposure =
