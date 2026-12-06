@@ -203,6 +203,89 @@ void appendBranch(
     appendTriangle(mesh, beginD, endD, endC, 0.0F);
 }
 
+// Six-sided silhouette used for trees far from the camera corridor. It keeps
+// the conifer/fir silhouette readable while costing a fraction of the detail
+// prototype.
+RenderMesh createDistantConiferPrototype() {
+    RenderMesh mesh;
+    constexpr int sides = 6;
+    constexpr float trunkRadius = 0.05F;
+    constexpr float trunkTop = 0.16F;
+    for (int side = 0; side < sides; ++side) {
+        const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const Vec3 bottom0 = {std::cos(angle0) * trunkRadius, 0.0F, std::sin(angle0) * trunkRadius};
+        const Vec3 bottom1 = {std::cos(angle1) * trunkRadius, 0.0F, std::sin(angle1) * trunkRadius};
+        const Vec3 top0 = {bottom0.x, trunkTop, bottom0.z};
+        const Vec3 top1 = {bottom1.x, trunkTop, bottom1.z};
+        appendTriangle(mesh, bottom0, top1, bottom1, 0.0F);
+        appendTriangle(mesh, bottom0, top0, top1, 0.0F);
+    }
+
+    struct Tier {
+        float base;
+        float top;
+        float radius;
+    };
+    constexpr Tier tiers[] = {
+        {0.12F, 0.54F, 1.00F},
+        {0.38F, 0.78F, 0.72F},
+        {0.62F, 1.00F, 0.42F},
+    };
+    for (const Tier& tier : tiers) {
+        for (int side = 0; side < sides; ++side) {
+            const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
+                                 static_cast<float>(sides);
+            const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
+                                 static_cast<float>(sides);
+            const Vec3 base0 = {std::cos(angle0) * tier.radius, tier.base, std::sin(angle0) * tier.radius};
+            const Vec3 base1 = {std::cos(angle1) * tier.radius, tier.base, std::sin(angle1) * tier.radius};
+            const Vec3 top = {0.0F, tier.top, 0.0F};
+            appendTriangle(mesh, base0, top, base1, 1.0F);
+        }
+    }
+    return mesh;
+}
+
+RenderMesh createDistantBroadleafPrototype() {
+    RenderMesh mesh;
+    constexpr int sides = 6;
+    constexpr float trunkRadius = 0.055F;
+    constexpr float trunkTop = 0.34F;
+    for (int side = 0; side < sides; ++side) {
+        const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const Vec3 bottom0 = {std::cos(angle0) * trunkRadius, 0.0F, std::sin(angle0) * trunkRadius};
+        const Vec3 bottom1 = {std::cos(angle1) * trunkRadius, 0.0F, std::sin(angle1) * trunkRadius};
+        const Vec3 top0 = {bottom0.x, trunkTop, bottom0.z};
+        const Vec3 top1 = {bottom1.x, trunkTop, bottom1.z};
+        appendTriangle(mesh, bottom0, top1, bottom1, 0.0F);
+        appendTriangle(mesh, bottom0, top0, top1, 0.0F);
+    }
+
+    constexpr float crownCenter = 0.68F;
+    constexpr float crownTop = 1.00F;
+    constexpr float crownBottom = 0.30F;
+    constexpr float crownRadius = 1.05F;
+    for (int side = 0; side < sides; ++side) {
+        const float angle0 = static_cast<float>(side) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const float angle1 = static_cast<float>(side + 1) * 2.0F * std::numbers::pi_v<float> /
+                             static_cast<float>(sides);
+        const Vec3 ring0 = {std::cos(angle0) * crownRadius, crownCenter, std::sin(angle0) * crownRadius};
+        const Vec3 ring1 = {std::cos(angle1) * crownRadius, crownCenter, std::sin(angle1) * crownRadius};
+        const Vec3 top = {0.0F, crownTop, 0.0F};
+        const Vec3 bottom = {0.0F, crownBottom, 0.0F};
+        appendTriangle(mesh, ring0, top, ring1, 1.0F);
+        appendTriangle(mesh, ring0, ring1, bottom, 1.0F);
+    }
+    return mesh;
+}
+
 RenderMesh createBroadleafPrototype() {
     RenderMesh mesh;
     constexpr int sides = 7;
@@ -271,6 +354,8 @@ VegetationScene buildVegetationScene(
     VegetationScene scene;
     scene.prototypes[0] = createConiferPrototype();
     scene.prototypes[1] = createBroadleafPrototype();
+    scene.distantPrototypes[0] = createDistantConiferPrototype();
+    scene.distantPrototypes[1] = createDistantBroadleafPrototype();
     if (world.heights.empty() || world.sizeMeters <= 0.0F ||
         settings.spacingMeters < 10.0F) {
         return scene;

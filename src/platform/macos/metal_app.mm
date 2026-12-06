@@ -760,9 +760,11 @@ int runMetalApp(const MetalAppOptions& options) {
         const CombinedMesh mesh = combineMesh(scene);
         const VegetationScene vegetation =
             buildVegetationScene(simulation.world());
-        std::array<std::vector<GpuTreeInstance>, 2> gpuTrees;
-        gpuTrees[0].reserve(vegetation.instances.size());
-        gpuTrees[1].reserve(vegetation.instances.size() / 3);
+        // 0/1 = detailed conifer/broadleaf near the camera corridor,
+        // 2/3 = silhouette prototypes for everything further away.
+        std::array<std::vector<GpuTreeInstance>, 4> gpuTrees;
+        gpuTrees[0].reserve(vegetation.instances.size() / 4);
+        gpuTrees[1].reserve(vegetation.instances.size() / 8);
         for (const TreeInstance& tree : vegetation.instances) {
             GpuTreeInstance gpuTree;
             gpuTree.positionAndHeight[0] = tree.position.x;
@@ -773,7 +775,13 @@ int runMetalApp(const MetalAppOptions& options) {
             gpuTree.parameters[1] = tree.canopyRadiusMeters;
             gpuTree.parameters[2] = tree.windPhase;
             gpuTree.parameters[3] = tree.colorVariant;
-            gpuTrees[tree.prototypeIndex].push_back(gpuTree);
+            const float corridorDistance = std::abs(
+                tree.position.x -
+                (simulation.world().riverXAt(tree.position.z) + 34.0F));
+            const bool near = corridorDistance < 420.0F;
+            const std::size_t slot =
+                static_cast<std::size_t>(tree.prototypeIndex) + (near ? 0U : 2U);
+            gpuTrees[slot].push_back(gpuTree);
         }
         GrassFieldSettings grassSettings;
         grassSettings.radiusMeters = 38.0F;
@@ -817,11 +825,17 @@ int runMetalApp(const MetalAppOptions& options) {
             newBufferWithBytes:mesh.indices.data()
                        length:mesh.indices.size() * sizeof(std::uint32_t)
                       options:MTLResourceStorageModeShared];
-        std::array<id<MTLBuffer>, 2> treeVertexBuffers = {nil, nil};
-        std::array<id<MTLBuffer>, 2> treeIndexBuffers = {nil, nil};
-        std::array<id<MTLBuffer>, 2> treeInstanceBuffers = {nil, nil};
-        for (std::size_t type = 0; type < vegetation.prototypes.size(); ++type) {
-            const RenderMesh& prototype = vegetation.prototypes[type];
+        const std::array<const RenderMesh*, 4> treePrototypes = {
+            &vegetation.prototypes[0],
+            &vegetation.prototypes[1],
+            &vegetation.distantPrototypes[0],
+            &vegetation.distantPrototypes[1],
+        };
+        std::array<id<MTLBuffer>, 4> treeVertexBuffers = {nil, nil, nil, nil};
+        std::array<id<MTLBuffer>, 4> treeIndexBuffers = {nil, nil, nil, nil};
+        std::array<id<MTLBuffer>, 4> treeInstanceBuffers = {nil, nil, nil, nil};
+        for (std::size_t type = 0; type < treePrototypes.size(); ++type) {
+            const RenderMesh& prototype = *treePrototypes[type];
             if (prototype.vertices.empty() || prototype.indices.empty() ||
                 gpuTrees[type].empty()) {
                 continue;
@@ -843,7 +857,13 @@ int runMetalApp(const MetalAppOptions& options) {
             treeVertexBuffers[0] == nil || treeIndexBuffers[0] == nil ||
             treeInstanceBuffers[0] == nil ||
             treeVertexBuffers[1] == nil || treeIndexBuffers[1] == nil ||
-            treeInstanceBuffers[1] == nil) {
+            treeInstanceBuffers[1] == nil ||
+            (!gpuTrees[2].empty() &&
+             (treeVertexBuffers[2] == nil || treeIndexBuffers[2] == nil ||
+              treeInstanceBuffers[2] == nil)) ||
+            (!gpuTrees[3].empty() &&
+             (treeVertexBuffers[3] == nil || treeIndexBuffers[3] == nil ||
+              treeInstanceBuffers[3] == nil))) {
             std::cerr << "Failed to upload render mesh\n";
             return 1;
         }
@@ -1050,9 +1070,10 @@ int runMetalApp(const MetalAppOptions& options) {
                                                          sizeof(std::uint32_t)];
                 }
                 [shadowEncoder setRenderPipelineState:treeShadowPipeline];
-                for (std::size_t type = 0;
-                     type < vegetation.prototypes.size();
-                     ++type) {
+                for (std::size_t type = 0; type < 2; ++type) {
+                    if (gpuTrees[type].empty()) {
+                        continue;
+                    }
                     [shadowEncoder setVertexBuffer:treeVertexBuffers[type]
                                             offset:0
                                            atIndex:0];
@@ -1061,7 +1082,7 @@ int runMetalApp(const MetalAppOptions& options) {
                                            atIndex:2];
                     [shadowEncoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                                               indexCount:
-                                                  vegetation.prototypes[type].indices.size()
+                                                  treePrototypes[type]->indices.size()
                                                indexType:MTLIndexTypeUInt32
                                              indexBuffer:treeIndexBuffers[type]
                                        indexBufferOffset:0
@@ -1151,9 +1172,10 @@ int runMetalApp(const MetalAppOptions& options) {
                                    length:sizeof(treeUniforms)
                                   atIndex:1];
                 [encoder setFragmentTexture:shadowTexture atIndex:1];
-                for (std::size_t type = 0;
-                     type < vegetation.prototypes.size();
-                     ++type) {
+                for (std::size_t type = 0; type < treePrototypes.size(); ++type) {
+                    if (gpuTrees[type].empty()) {
+                        continue;
+                    }
                     [encoder setVertexBuffer:treeVertexBuffers[type]
                                       offset:0
                                      atIndex:0];
@@ -1162,7 +1184,7 @@ int runMetalApp(const MetalAppOptions& options) {
                                      atIndex:2];
                     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
                                         indexCount:
-                                            vegetation.prototypes[type].indices.size()
+                                            treePrototypes[type]->indices.size()
                                          indexType:MTLIndexTypeUInt32
                                        indexBuffer:treeIndexBuffers[type]
                                  indexBufferOffset:0
@@ -1453,6 +1475,8 @@ int runMetalApp(const MetalAppOptions& options) {
                   << "tree_instances=" << vegetation.instances.size() << '\n'
                   << "conifer_instances=" << gpuTrees[0].size() << '\n'
                   << "broadleaf_instances=" << gpuTrees[1].size() << '\n'
+                  << "distant_conifer_instances=" << gpuTrees[2].size() << '\n'
+                  << "distant_broadleaf_instances=" << gpuTrees[3].size() << '\n'
                   << "grass_instances=" << grassField.blades.size() << '\n';
         if (captureSucceeded && !options.capturePath.empty()) {
             std::cout << "capture=" << options.capturePath << '\n';

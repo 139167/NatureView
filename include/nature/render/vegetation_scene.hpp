@@ -20,13 +20,15 @@ struct TreeInstance {
 };
 
 struct VegetationSettings {
-    float spacingMeters = 21.0F;
+    float spacingMeters = 15.0F;
     float treeLineMeters = 1020.0F;
     float minimumSlopeNormalY = 0.38F;
 };
 
 struct VegetationScene {
     std::array<RenderMesh, 2> prototypes;
+    // Cheap silhouettes used once a tree is far from the camera corridor.
+    std::array<RenderMesh, 2> distantPrototypes;
     std::vector<TreeInstance> instances;
     std::uint64_t fingerprint = 0;
 };
