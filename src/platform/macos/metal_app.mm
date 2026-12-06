@@ -1425,8 +1425,8 @@ int runMetalApp(const MetalAppOptions& options) {
                 TonemapUniforms tonemapUniforms;
                 tonemapUniforms.exposure = exposure;
                 tonemapUniforms.bloomIntensity = 0.24F;
-                tonemapUniforms.contrast = 1.06F;
-                tonemapUniforms.saturation = 1.08F;
+                tonemapUniforms.contrast = 1.12F;
+                tonemapUniforms.saturation = 0.92F;
                 tonemapUniforms.vignette = 0.16F;
                 tonemapUniforms.shadowTint = 0.22F;
                 tonemapUniforms.ambientOcclusion = 0.55F;
