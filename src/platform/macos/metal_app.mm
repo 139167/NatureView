@@ -653,6 +653,15 @@ int runMetalApp(const MetalAppOptions& options) {
             hdrFormat,
             depthFormat,
             terrainVertexDescriptor);
+        id<MTLRenderPipelineState> debugMirrorPipeline = createPipeline(
+            device,
+            shaderLibrary,
+            @"NatureView debug mirror",
+            @"tonemapVertex",
+            @"debugMirrorFragment",
+            colorFormat,
+            MTLPixelFormatInvalid,
+            nil);
         id<MTLRenderPipelineState> treeBillboardShadowPipeline = createPipeline(
             device,
             shaderLibrary,
@@ -1097,6 +1106,8 @@ int runMetalApp(const MetalAppOptions& options) {
         id<MTLTexture> reflectionColorHistory = nil;
         id<MTLTexture> reflectionDepthHistory = nil;
         id<MTLTexture> ssaoTexture = nil;
+        id<MTLTexture> mirrorColor = nil;
+        id<MTLTexture> mirrorDepth = nil;
         id<MTLTexture> taaResolved = nil;
         id<MTLTexture> taaHistory = nil;
         Matrix4 previousViewProjection{};
@@ -1207,6 +1218,14 @@ int runMetalApp(const MetalAppOptions& options) {
                         createHdrTexture(device, bloomWidth, bloomHeight);
                     ssaoTexture =
                         createSsaoTexture(device, bloomWidth, bloomHeight);
+                    mirrorColor = createHdrTexture(
+                        device,
+                        std::max<NSUInteger>(1, drawableWidth / 2),
+                        std::max<NSUInteger>(1, drawableHeight / 2));
+                    mirrorDepth = createDepthTexture(
+                        device,
+                        std::max<NSUInteger>(1, drawableWidth / 2),
+                        std::max<NSUInteger>(1, drawableHeight / 2));
                     taaResolved =
                         createHdrTexture(device, drawableWidth, drawableHeight);
                     taaHistory =
@@ -1309,6 +1328,120 @@ int runMetalApp(const MetalAppOptions& options) {
                 }
                 [shadowEncoder endEncoding];
 
+                const std::vector<std::uint32_t> visibleChunks =
+                    selectVisibleTerrainChunks(
+                        scene,
+                        simulation.camera(),
+                        aspectRatio);
+
+                // Planar reflection: mirror the scene about the water plane.
+                const float waterY = simulation.world().riverHeightAt(
+                    simulation.camera().position.z);
+                Matrix4 mirror;
+                mirror.values[0] = 1.0F;
+                mirror.values[5] = -1.0F;
+                mirror.values[10] = 1.0F;
+                mirror.values[13] = 2.0F * waterY;
+                mirror.values[15] = 1.0F;
+                FrameUniforms mirrorUniforms = frameUniforms(
+                    simulation,
+                    aspectRatio,
+                    0.0F,
+                    simulation.environment().fogDensityPerMeter,
+                    jitterX,
+                    jitterY);
+                mirrorUniforms.viewProjection = multiply(
+                    frameUniforms(
+                        simulation,
+                        aspectRatio,
+                        0.0F,
+                        simulation.environment().fogDensityPerMeter,
+                        jitterX,
+                        jitterY).viewProjection,
+                    mirror);
+                mirrorUniforms.waterSettings[3] = waterY;
+
+                if (mirrorColor != nil && mirrorDepth != nil) {
+                    MTLRenderPassDescriptor* mirrorPass =
+                        [MTLRenderPassDescriptor renderPassDescriptor];
+                    mirrorPass.colorAttachments[0].texture = mirrorColor;
+                    mirrorPass.colorAttachments[0].loadAction =
+                        MTLLoadActionClear;
+                    mirrorPass.colorAttachments[0].storeAction =
+                        MTLStoreActionStore;
+                    mirrorPass.colorAttachments[0].clearColor =
+                        MTLClearColorMake(0.0, 0.0, 0.0, 0.0);
+                    mirrorPass.depthAttachment.texture = mirrorDepth;
+                    mirrorPass.depthAttachment.loadAction = MTLLoadActionClear;
+                    mirrorPass.depthAttachment.storeAction =
+                        MTLStoreActionDontCare;
+                    mirrorPass.depthAttachment.clearDepth = 1.0;
+                    id<MTLRenderCommandEncoder> mirrorEncoder =
+                        [commandBuffer
+                            renderCommandEncoderWithDescriptor:mirrorPass];
+                    const MTLViewport mirrorViewport{
+                        0.0,
+                        0.0,
+                        static_cast<double>(mirrorColor.width),
+                        static_cast<double>(mirrorColor.height),
+                        0.0,
+                        1.0,
+                    };
+                    [mirrorEncoder setViewport:mirrorViewport];
+                    [mirrorEncoder setRenderPipelineState:terrainPipeline];
+                    [mirrorEncoder setDepthStencilState:terrainDepthState];
+                    [mirrorEncoder setCullMode:MTLCullModeNone];
+                    [mirrorEncoder setVertexBuffer:vertexBuffer
+                                            offset:0
+                                           atIndex:0];
+                    [mirrorEncoder setVertexBytes:&mirrorUniforms
+                                           length:sizeof(mirrorUniforms)
+                                          atIndex:1];
+                    [mirrorEncoder setFragmentBytes:&mirrorUniforms
+                                             length:sizeof(mirrorUniforms)
+                                            atIndex:1];
+                    [mirrorEncoder setFragmentTexture:shadowTexture atIndex:1];
+                    [mirrorEncoder setFragmentTexture:grassTexture atIndex:4];
+                    [mirrorEncoder setFragmentTexture:rockTexture atIndex:5];
+                    [mirrorEncoder setFragmentTexture:barkTexture atIndex:6];
+                    [mirrorEncoder setFragmentTexture:grassNormalTexture
+                                              atIndex:7];
+                    [mirrorEncoder setFragmentTexture:rockNormalTexture
+                                              atIndex:8];
+                    [mirrorEncoder setFragmentTexture:barkNormalTexture
+                                              atIndex:9];
+                    [mirrorEncoder setFragmentTexture:gravelTexture
+                                              atIndex:10];
+                    [mirrorEncoder setFragmentTexture:gravelNormalTexture
+                                              atIndex:11];
+                    for (const std::uint32_t chunkIndex : visibleChunks) {
+                        const DrawRange& range = mesh.terrainRanges[chunkIndex];
+                        [mirrorEncoder
+                            drawIndexedPrimitives:MTLPrimitiveTypeTriangle
+                                       indexCount:range.indexCount
+                                        indexType:MTLIndexTypeUInt32
+                                      indexBuffer:indexBuffer
+                                indexBufferOffset:range.indexOffset *
+                                                  sizeof(std::uint32_t)];
+                    }
+                    [mirrorEncoder setRenderPipelineState:treeBillboardPipeline];
+                    [mirrorEncoder setFragmentTexture:treeBillboardTexture
+                                              atIndex:10];
+                    for (std::size_t type = 0; type < gpuTrees.size(); ++type) {
+                        if (gpuTrees[type].empty()) {
+                            continue;
+                        }
+                        [mirrorEncoder setVertexBuffer:treeInstanceBuffers[type]
+                                                offset:0
+                                               atIndex:2];
+                        [mirrorEncoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                          vertexStart:0
+                                          vertexCount:6
+                                        instanceCount:gpuTrees[type].size()];
+                    }
+                    [mirrorEncoder endEncoding];
+                }
+
                 MTLRenderPassDescriptor* pass =
                     [MTLRenderPassDescriptor renderPassDescriptor];
                 MTLRenderPassColorAttachmentDescriptor* colorAttachment =
@@ -1364,11 +1497,6 @@ int runMetalApp(const MetalAppOptions& options) {
                                    length:sizeof(terrainUniforms)
                                   atIndex:1];
 
-                const std::vector<std::uint32_t> visibleChunks =
-                    selectVisibleTerrainChunks(
-                        scene,
-                        simulation.camera(),
-                        aspectRatio);
                 for (const std::uint32_t chunkIndex : visibleChunks) {
                     const DrawRange& range = mesh.terrainRanges[chunkIndex];
                     [encoder drawIndexedPrimitives:MTLPrimitiveTypeTriangle
@@ -1528,6 +1656,7 @@ int runMetalApp(const MetalAppOptions& options) {
                 [waterEncoder setFragmentTexture:barkNormalTexture atIndex:9];
                 [waterEncoder setFragmentTexture:gravelTexture atIndex:10];
                 [waterEncoder setFragmentTexture:gravelNormalTexture atIndex:11];
+                [waterEncoder setFragmentTexture:mirrorColor atIndex:13];
                 FrameUniforms riverUniforms = frameUniforms(
                     simulation,
                     aspectRatio,
@@ -1721,6 +1850,34 @@ int runMetalApp(const MetalAppOptions& options) {
                                      vertexStart:0
                                      vertexCount:3];
                 [compositeEncoder endEncoding];
+
+                if (std::getenv("NATUREVIEW_DEBUG_MIRROR") != nullptr &&
+                    debugMirrorPipeline != nil &&
+                    mirrorColor != nil) {
+                    MTLRenderPassDescriptor* debugPass =
+                        [MTLRenderPassDescriptor renderPassDescriptor];
+                    debugPass.colorAttachments[0].texture = drawable.texture;
+                    debugPass.colorAttachments[0].loadAction =
+                        MTLLoadActionLoad;
+                    debugPass.colorAttachments[0].storeAction =
+                        MTLStoreActionStore;
+                    id<MTLRenderCommandEncoder> debugEncoder =
+                        [commandBuffer
+                            renderCommandEncoderWithDescriptor:debugPass];
+                    [debugEncoder setRenderPipelineState:debugMirrorPipeline];
+                    [debugEncoder setFragmentTexture:mirrorColor atIndex:0];
+                    const float debugViewport[2] = {
+                        static_cast<float>(drawableWidth),
+                        static_cast<float>(drawableHeight),
+                    };
+                    [debugEncoder setFragmentBytes:debugViewport
+                                            length:sizeof(debugViewport)
+                                           atIndex:0];
+                    [debugEncoder drawPrimitives:MTLPrimitiveTypeTriangle
+                                     vertexStart:0
+                                     vertexCount:3];
+                    [debugEncoder endEncoding];
+                }
 
                 if (!options.capturePath.empty() &&
                     renderedFrames + 1 == options.frameLimit) {

@@ -808,6 +808,20 @@ fragment float4 ssaoFragment(
     return float4(float3(visibility), 1.0);
 }
 
+fragment float4 debugMirrorFragment(
+    TonemapOut in [[stage_in]],
+    texture2d<float> debugTexture [[texture(0)]],
+    constant float2& viewportSize [[buffer(0)]])
+{
+    constexpr sampler debugSampler(
+        coord::normalized,
+        address::clamp_to_edge,
+        filter::linear);
+    const float2 uv = in.position.xy / viewportSize;
+    const float4 sampled = debugTexture.sample(debugSampler, uv);
+    return float4(sampled.rgb + float3(0.0, 0.0, sampled.a), 1.0);
+}
+
 fragment float4 tonemapFragment(
     TonemapOut in [[stage_in]],
     texture2d<float> hdrColor [[texture(0)]],
@@ -1133,6 +1147,10 @@ fragment float4 treeBillboardFragment(
         discard_fragment();
     }
 
+    if (uniforms.waterSettings.w > 0.0 &&
+        in.worldPosition.y < uniforms.waterSettings.w) {
+        discard_fragment();
+    }
     const float3 sunDirection = normalize(uniforms.sunDirection.xyz);
     const float daylight = uniforms.skySettings.w;
     const float cloudCover = uniforms.skySettings.z;
@@ -1564,8 +1582,14 @@ fragment float4 terrainFragment(
     texture2d<float> rockNormalTexture [[texture(8)]],
     texture2d<float> barkNormalTexture [[texture(9)]],
     texture2d<float> gravelTexture [[texture(10)]],
-    texture2d<float> gravelNormalTexture [[texture(11)]])
+    texture2d<float> gravelNormalTexture [[texture(11)]],
+    texture2d<float> mirrorColorTexture [[texture(13)]])
 {
+    if (uniforms.waterSettings.w > 0.0 &&
+        in.worldPosition.y < uniforms.waterSettings.w) {
+        discard_fragment();
+    }
+
     float3 sunDirection = normalize(uniforms.sunDirection.xyz);
     float distanceToCamera = length(in.worldPosition - uniforms.cameraPosition.xyz);
     float daylight = uniforms.skySettings.w;
@@ -1772,6 +1796,24 @@ fragment float4 terrainFragment(
         const float3 bankReflection =
             float3(0.028, 0.046, 0.030) * (1.0 - cloudCover * 0.3);
         skyReflection = mix(bankReflection, skyReflection, skyWeight);
+
+        // Planar reflection captured by the mirror pass, distorted by ripples.
+        constexpr sampler mirrorSampler(
+            coord::normalized,
+            address::clamp_to_edge,
+            filter::linear,
+            mip_filter::linear,
+            lod_clamp(0.0, 2.0));
+        const float2 mirrorUv = clamp(
+            screenUv + float2(slopeX, slopeZ) * 0.035,
+            float2(0.002),
+            float2(0.998));
+        const float4 mirrored = mirrorColorTexture.sample(mirrorSampler, mirrorUv);
+        // Water reflections are never a perfect mirror: soften and tint.
+        const float3 reflectedTint = mirrored.rgb * float3(0.82, 0.90, 0.86);
+        const float mirrorAmount =
+            smoothstep(0.05, 0.6, mirrored.a) * 0.88;
+        skyReflection = mix(skyReflection, reflectedTint, mirrorAmount);
         float3 water = mix(
             refracted,
             skyReflection * float3(0.86, 0.93, 1.0),
