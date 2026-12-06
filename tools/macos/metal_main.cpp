@@ -11,7 +11,7 @@ namespace {
 void printUsage(std::ostream& output) {
     output << "Usage: natureview_metal [--smoke] [--frames N] "
               "[--seconds N] [--seed N] [--width N] [--height N] "
-              "[--capture FILE.ppm] [--mute]\n";
+              "[--time HOURS] [--capture FILE.ppm] [--mute]\n";
 }
 
 }  // namespace
@@ -49,6 +49,8 @@ int main(int argc, char** argv) {
                 options.height = static_cast<std::uint32_t>(std::stoul(argv[++index]));
             } else if (argument == "--seconds") {
                 options.prewarmSeconds = std::stod(argv[++index]);
+            } else if (argument == "--time") {
+                options.solarTimeSeconds = std::stod(argv[++index]) * 3600.0;
             } else if (argument == "--seed") {
                 options.seed = std::stoull(argv[++index]);
             } else if (argument == "--capture") {
@@ -63,6 +65,11 @@ int main(int argc, char** argv) {
         }
     }
 
+    if (options.solarTimeSeconds >= 0.0 &&
+        (options.solarTimeSeconds > 86400.0)) {
+        std::cerr << "--time must be between 0 and 24\n";
+        return 2;
+    }
     if (!std::isfinite(options.prewarmSeconds) ||
         options.prewarmSeconds < 0.0 ||
         options.prewarmSeconds > 3600.0) {

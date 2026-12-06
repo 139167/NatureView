@@ -13,7 +13,9 @@ public:
     static constexpr float kFixedStepSeconds = 0.05F;
     static constexpr float kCameraSpeedMetersPerSecond = 0.65F;
 
-    explicit NatureSimulation(std::uint64_t seed);
+    explicit NatureSimulation(
+        std::uint64_t seed,
+        double startSolarTimeSeconds = -1.0);
 
     void advance(double wallDeltaSeconds);
 

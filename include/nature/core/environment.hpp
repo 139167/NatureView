@@ -23,7 +23,10 @@ struct EnvironmentState {
 
 class EnvironmentModel {
 public:
-    EnvironmentModel(std::uint64_t seed, float latitudeDegrees);
+    EnvironmentModel(
+        std::uint64_t seed,
+        float latitudeDegrees,
+        double startSolarTimeSeconds = -1.0);
 
     void step(float fixedDeltaSeconds, double elapsedSeconds);
 

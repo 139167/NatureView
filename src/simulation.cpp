@@ -10,10 +10,12 @@ constexpr std::uint64_t kFnvOffset = 1469598103934665603ULL;
 
 }  // namespace
 
-NatureSimulation::NatureSimulation(std::uint64_t seed)
+NatureSimulation::NatureSimulation(
+    std::uint64_t seed,
+    double startSolarTimeSeconds)
     : world_(generateHeroWorld(seed)),
       cameraPath_(world_),
-      environment_(seed, world_.latitudeDegrees),
+      environment_(seed, world_.latitudeDegrees, startSolarTimeSeconds),
       camera_(cameraPath_.sample(0.0F)) {}
 
 void NatureSimulation::advance(double wallDeltaSeconds) {

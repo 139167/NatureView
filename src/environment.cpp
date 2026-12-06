@@ -14,8 +14,14 @@ float seedUnit(std::uint64_t seed, std::uint64_t salt) {
 
 }  // namespace
 
-EnvironmentModel::EnvironmentModel(std::uint64_t seed, float latitudeDegrees)
-    : startSolarTimeSeconds_(static_cast<double>(seedUnit(seed, 0x3c217ef9a804d5b1ULL)) * 86400.0),
+EnvironmentModel::EnvironmentModel(
+    std::uint64_t seed,
+    float latitudeDegrees,
+    double startSolarTimeSeconds)
+    : startSolarTimeSeconds_(
+          startSolarTimeSeconds >= 0.0
+              ? std::fmod(startSolarTimeSeconds, 86400.0)
+              : static_cast<double>(seedUnit(seed, 0x3c217ef9a804d5b1ULL)) * 86400.0),
       phaseA_(seedUnit(seed, 0xa93475d18c2f06e7ULL) * 2.0F * kPi),
       phaseB_(seedUnit(seed, 0x5d81e34bc790a2f9ULL) * 2.0F * kPi),
       phaseC_(seedUnit(seed, 0x71f8c39d5ea2460bULL) * 2.0F * kPi),
@@ -68,7 +74,7 @@ void EnvironmentModel::step(float fixedDeltaSeconds, double elapsedSeconds) {
         static_cast<float>(state_.solarTimeSeconds / 86400.0);
     const float dayAngle = dayFraction * 2.0F * kPi;
     state_.sunElevationDegrees = -8.0F + 52.0F * (0.5F + 0.5F * std::sin(dayAngle - kPi * 0.5F));
-    state_.sunAzimuthRadians = std::fmod(dayAngle + 4.7F, 2.0F * kPi);
+    state_.sunAzimuthRadians = std::fmod(dayAngle + 3.40F, 2.0F * kPi);
     state_.airTemperatureCelsius =
         7.0F + 3.5F * std::sin(dayAngle - kPi * 0.5F) -
         3.0F * state_.cloudCover - 1.5F * state_.rainIntensity;
