@@ -67,6 +67,30 @@ RenderMesh createPebblePrototype() {
     return mesh;
 }
 
+namespace {
+
+float latticeNoise(std::uint64_t seed, float x, float z) {
+    const int xi = static_cast<int>(std::floor(x));
+    const int zi = static_cast<int>(std::floor(z));
+    const float fx = x - static_cast<float>(xi);
+    const float fz = z - static_cast<float>(zi);
+    const auto smoothStep = [](float t) { return t * t * (3.0F - 2.0F * t); };
+    const auto lattice = [&](int a, int b) {
+        return unitHash(
+            seed ^ (static_cast<std::uint64_t>(static_cast<std::uint32_t>(a)) *
+                    0x9e3779b97f4a7c15ULL) ^
+            (static_cast<std::uint64_t>(static_cast<std::uint32_t>(b)) *
+             0xc2b2ae3d27d4eb4fULL));
+    };
+    const float s = smoothStep(fx);
+    const float t = smoothStep(fz);
+    const float a = lattice(xi, zi) * (1.0F - s) + lattice(xi + 1, zi) * s;
+    const float b = lattice(xi, zi + 1) * (1.0F - s) + lattice(xi + 1, zi + 1) * s;
+    return a * (1.0F - t) + b * t;
+}
+
+}  // namespace
+
 PebbleField buildPebbleField(
     const WorldDefinition& world,
     const CameraState& camera,
@@ -113,6 +137,11 @@ PebbleField buildPebbleField(
                 continue;
             }
 
+            // Gravel gathers in bars and riffles instead of an even scatter.
+            const float cluster = 0.30F + 0.70F * latticeNoise(
+                world.seed ^ 0x51abULL, x * 0.42F, z * 0.42F);
+            density *= cluster;
+
             const float distanceToCamera = std::sqrt(dx * dx + dz * dz);
             const float edgeFade = smoothstep(radius, radius * 0.65F, distanceToCamera);
             density *= edgeFade;
@@ -128,7 +157,7 @@ PebbleField buildPebbleField(
                 expected - static_cast<float>(count)) {
                 ++count;
             }
-            count = std::min(count, 3);
+            count = std::min(count, 6);
 
             for (int index = 0; index < count; ++index) {
                 const std::uint64_t seed = mixBits(
@@ -151,13 +180,16 @@ PebbleField buildPebbleField(
                 // Mostly fine gravel; a couple of percent read as cobbles.
                 const float sizeHash = unitHash(seed ^ 0x33ULL);
                 const float cobble = unitHash(seed ^ 0x77ULL);
-                const float scale = cobble < 0.04F
-                    ? 0.070F + sizeHash * 0.11F
-                    : 0.020F + sizeHash * sizeHash * 0.045F;
+                const float scale = cobble < 0.05F
+                    ? 0.075F + sizeHash * 0.10F
+                    : 0.018F + sizeHash * sizeHash * 0.040F;
+                const float relief =
+                    (latticeNoise(world.seed ^ 0x2d9fULL, px * 1.9F, pz * 1.9F) -
+                     0.5F) * 0.055F;
                 field.pebbles.push_back({
                     // Prototype spans y in [-0.20, +0.30]; seat it so the
                     // stone sits on the surface instead of inside it.
-                    {px, ground - scale * 0.06F, pz},
+                    {px, ground - scale * 0.06F + relief, pz},
                     scale,
                     unitHash(seed ^ 0x44ULL) * 2.0F * kPi,
                     (unitHash(seed ^ 0x55ULL) - 0.5F) * 0.5F,

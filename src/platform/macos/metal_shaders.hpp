@@ -1296,6 +1296,8 @@ fragment float4 pebbleFragment(
     // but desaturate it hard.
     const float stoneLuma = dot(albedo, float3(0.30, 0.59, 0.11));
     albedo = mix(albedo, stoneLuma * float3(0.94, 0.95, 0.98), 0.25);
+    // Each stone gets its own brightness so the bar reads as mixed rock.
+    albedo *= mix(0.50F, 1.05F, in.colorVariant);
     // Stones below the waterline are darker and glossier.
     albedo *= (1.0 - in.wetness * 0.42) * 0.82;
 
