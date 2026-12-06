@@ -68,6 +68,7 @@
 | --- | --- |
 | `hero.png` | 固定英雄帧（16:00、1080p、seed 139167） |
 | `times-of-day.png` | 06:30 / 10:00 / 16:00 / 18:30 四个时段的天空与环境光 |
+| `night.png` | 夜间极光（seed 22、23:00）：副极光帘幕、月光地形与发亮的水面 |
 | `motion.mp4` | 4 秒运动片段（96 帧、960×540），用于检验 TAA、风摆与相机推进 |
 | `sim.json` | 10 秒 deterministic 模拟输出 |
 | `soundscape.wav` | 3 秒离线性声景 |
@@ -97,6 +98,10 @@ ctest --test-dir build-rel --output-on-failure
 ![时段对照](docs/media/times-of-day.jpg)
 
 *06:30 / 10:00 / 16:00 / 18:30 四个时段。18:30 的天空偏灰，是因为相机朝向低太阳，这也是英雄帧固定在 16:00 的原因。*
+
+![夜间极光](docs/media/night.jpg)
+
+*夜间：seed 22、23:00。太阳落到地平线以下后直接光归零，剩余照明来自月光环境与极光。*
 
 ## 构建
 
@@ -189,8 +194,8 @@ cmake --build build --parallel
 夜间极光验证：
 
 ```sh
-./build/natureview_metal --seed 22 --frames 2 --seconds 60 \
-  --width 960 --height 540 --mute --capture build/aurora-volume-v1.ppm
+./build-rel/natureview_metal --seed 22 --frames 2 --seconds 60 --time 23.0 \
+  --width 960 --height 540 --mute --capture build/night.ppm
 ```
 
 ## 结构

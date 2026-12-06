@@ -1552,7 +1552,7 @@ int runMetalApp(const MetalAppOptions& options) {
                                 -4.0F,
                                 18.0F,
                                 simulation.environment().sunElevationDegrees)) *
-                        0.55F;
+                        1.60F;
                 TonemapUniforms tonemapUniforms;
                 tonemapUniforms.exposure = exposure;
                 tonemapUniforms.bloomIntensity = 0.24F;

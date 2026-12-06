@@ -304,7 +304,10 @@ float3 sunRadiance(float3 sunDirection, float haze)
     float airMass = 1.0 / max(sunDirection.y + 0.05, 0.05);
     float3 transmittance =
         exp(-float3(0.050, 0.120, 0.270) * airMass * (1.0 + haze * 0.35));
-    return transmittance * 3.0;
+    // Below the horizon the red channel still transmits; without this fade
+    // the sun keeps raking the slopes orange long after sunset.
+    float aboveHorizon = smoothstep(-0.045, 0.020, sunDirection.y);
+    return transmittance * 3.0 * aboveHorizon;
 }
 
 // Sky dome colour for a ray direction: a physically-plausible gradient that
@@ -363,7 +366,10 @@ float3 skyAmbient(
         cloud);
     float3 bounce = float3(0.10, 0.085, 0.055) *
                     sunRadiance(sunDirection, 0.6) * 0.30;
-    return mix(bounce, sky, up) * 3.0;
+    // A dim moon/airglow term so night scenes read without the sun.
+    float3 moon = float3(0.075, 0.095, 0.150) *
+                  (1.0 - saturate(daylight));
+    return mix(bounce, sky, up) * 3.0 + moon;
 }
 
 // Aerial perspective with height falloff, blended toward the sky colour in
@@ -471,7 +477,7 @@ float3 skyRadiance(
         }
     }
     color += auroraEmission * vertical * northMask * night * clear *
-             auroraActivity * 0.78;
+             auroraActivity * 0.45;
 
     float cloudPlaneScale = min(0.85 / max(ray.y, 0.08), 12.0);
     float2 cloudPlane = ray.xz * cloudPlaneScale;

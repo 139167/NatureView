@@ -28,6 +28,11 @@ ffmpeg -loglevel error -y -i build/demo/tod-06.5.png -i build/demo/tod-10.0.png 
   -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[a][b]vstack" \
   build/demo/times-of-day.png
 
+echo "== night / aurora =="
+./"$BUILD"/natureview_metal --frames 2 --seconds 60 --seed 22 --time 23.0 \
+  --width 960 --height 540 --mute --capture build/demo/night.ppm
+ffmpeg -loglevel error -y -i build/demo/night.ppm build/demo/night.png
+
 echo "== motion clip (4 s) =="
 rm -rf build/demo/sequence && mkdir -p build/demo/sequence
 ./"$BUILD"/natureview_metal --capture-sequence 96 --seconds 90 --time 16.0 \
