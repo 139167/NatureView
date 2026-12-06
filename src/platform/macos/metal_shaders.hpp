@@ -1452,10 +1452,16 @@ fragment float4 terrainFragment(
                               scree * 0.22);
         float3 lush = float3(0.070, 0.112, 0.042);
         float3 dry = float3(0.150, 0.142, 0.082);
+        // Large dry meadows and gravelly clearings break the lawn-like
+        // uniformity the reference photo never has.
+        float dryness = smoothstep(
+            0.35, 0.85, fbm(ground * 0.0125 + float2(21.4, 3.7)));
         float3 vegetation = mix(
             lush,
             dry,
-            smoothstep(0.24, 0.80, meso * 0.62 + macro * 0.30 + fine * 0.08));
+            saturate(smoothstep(0.24, 0.80, meso * 0.62 + macro * 0.30 +
+                                         fine * 0.08) +
+                     dryness * 0.55));
         float3 soil = mix(
             float3(0.070, 0.052, 0.032),
             float3(0.150, 0.115, 0.062),
@@ -1516,6 +1522,7 @@ fragment float4 terrainFragment(
             1.0,
             0.45 + grassLuminance * 1.55,
             materialDetailFade * 0.85);
+
         stone *= mix(
             1.0,
             0.55 + rockLuminance * 1.30,

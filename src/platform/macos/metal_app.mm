@@ -857,9 +857,9 @@ int runMetalApp(const MetalAppOptions& options) {
                                      options:MTLResourceStorageModeShared];
 
         GrassFieldSettings grassSettings;
-        grassSettings.radiusMeters = 38.0F;
-        grassSettings.cellMeters = 0.45F;
-        grassSettings.bladesPerSquareMeter = 16.0F;
+        grassSettings.radiusMeters = 40.0F;
+        grassSettings.cellMeters = 0.38F;
+        grassSettings.bladesPerSquareMeter = 42.0F;
         GrassField grassField = buildGrassField(
             simulation.world(), simulation.camera(), grassSettings);
         constexpr NSUInteger grassCapacity = 200000;
