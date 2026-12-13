@@ -10,6 +10,7 @@ project(
 option(NATUREVIEW_WARNINGS_AS_ERRORS "Treat compiler warnings as errors" ON)
 
 add_library(nature_core
+    src/beyond/route.cpp
     src/camera.cpp
     src/environment.cpp
     src/noise.cpp
@@ -196,6 +197,10 @@ if(BUILD_TESTING)
     add_executable(audio_tests tests/audio_tests.cpp)
     target_link_libraries(audio_tests PRIVATE nature_audio)
     add_test(NAME audio_tests COMMAND audio_tests)
+
+    add_executable(beyond_route_tests tests/beyond_route_tests.cpp)
+    target_link_libraries(beyond_route_tests PRIVATE nature_core)
+    add_test(NAME beyond_route_tests COMMAND beyond_route_tests)
 
     add_executable(vegetation_tests tests/vegetation_tests.cpp)
     target_link_libraries(vegetation_tests PRIVATE nature_preview)

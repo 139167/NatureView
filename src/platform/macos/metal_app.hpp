@@ -13,6 +13,7 @@ struct MetalAppOptions {
     double prewarmSeconds = 0.0;
     double solarTimeSeconds = -1.0;
     bool audioEnabled = true;
+    bool seaScene = false;
     std::string capturePath;
     std::uint32_t captureSequenceFrames = 0;
     std::string sequencePrefix = "build/sequence/frame-";

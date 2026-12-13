@@ -32,6 +32,10 @@ int main(int argc, char** argv) {
             }
             continue;
         }
+        if (argument == "--sea") {
+            options.seaScene = true;
+            continue;
+        }
         if (argument == "--mute") {
             options.audioEnabled = false;
             continue;

@@ -328,6 +328,170 @@ SsaoUniforms ssaoUniforms(
     return uniforms;
 }
 
+
+// ---------------------------------------------------------------------------
+// Sea scene: a simplified "beyond the blue" set built from boxes. It replaces
+// the valley world so the frame is dominated by water and sky.
+// ---------------------------------------------------------------------------
+
+void appendQuad(
+    CombinedMesh& mesh,
+    const Vec3& a,
+    const Vec3& b,
+    const Vec3& c,
+    const Vec3& d,
+    const Vec3& normal,
+    float material,
+    const Vec2& uvScale) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    const Vec3 corners[4] = {a, b, c, d};
+    for (const Vec3& corner : corners) {
+        mesh.vertices.push_back({
+            corner,
+            normal,
+            {corner.x * uvScale.x, corner.z * uvScale.z},
+            material,
+        });
+    }
+    mesh.indices.insert(
+        mesh.indices.end(),
+        {base, base + 1U, base + 2U, base, base + 2U, base + 3U});
+}
+
+void appendBox(
+    CombinedMesh& mesh,
+    const Vec3& center,
+    const Vec3& halfExtent,
+    float material) {
+    const Vec3 min = {
+        center.x - halfExtent.x,
+        center.y - halfExtent.y,
+        center.z - halfExtent.z,
+    };
+    const Vec3 max = {
+        center.x + halfExtent.x,
+        center.y + halfExtent.y,
+        center.z + halfExtent.z,
+    };
+    const Vec2 uv = {0.05F, 0.05F};
+    appendQuad(mesh, {min.x, max.y, min.z}, {max.x, max.y, min.z},
+               {max.x, max.y, max.z}, {min.x, max.y, max.z},
+               {0, 1, 0}, material, uv);
+    appendQuad(mesh, {min.x, min.y, max.z}, {max.x, min.y, max.z},
+               {max.x, min.y, min.z}, {min.x, min.y, min.z},
+               {0, -1, 0}, material, uv);
+    appendQuad(mesh, {min.x, min.y, min.z}, {max.x, min.y, min.z},
+               {max.x, max.y, min.z}, {min.x, max.y, min.z},
+               {0, 0, -1}, material, uv);
+    appendQuad(mesh, {max.x, min.y, max.z}, {min.x, min.y, max.z},
+               {min.x, max.y, max.z}, {max.x, max.y, max.z},
+               {0, 0, 1}, material, uv);
+    appendQuad(mesh, {min.x, min.y, max.z}, {min.x, min.y, min.z},
+               {min.x, max.y, min.z}, {min.x, max.y, max.z},
+               {-1, 0, 0}, material, uv);
+    appendQuad(mesh, {max.x, min.y, min.z}, {max.x, min.y, max.z},
+               {max.x, max.y, max.z}, {max.x, max.y, min.z},
+               {1, 0, 0}, material, uv);
+}
+
+void appendCylinder(
+    CombinedMesh& mesh,
+    float centerX,
+    float baseY,
+    float centerZ,
+    float radius,
+    float height,
+    int sides,
+    float material) {
+    const auto base = static_cast<std::uint32_t>(mesh.vertices.size());
+    for (int side = 0; side < sides; ++side) {
+        const float a0 = static_cast<float>(side) / static_cast<float>(sides) *
+                         2.0F * static_cast<float>(M_PI);
+        const float x = centerX + std::cos(a0) * radius;
+        const float z = centerZ + std::sin(a0) * radius;
+        const Vec3 outward = {
+            std::cos(a0),
+            0.0F,
+            std::sin(a0),
+        };
+        mesh.vertices.push_back(
+            {{x, baseY, z}, outward, {static_cast<float>(side) / sides, 0.0F}, material});
+        mesh.vertices.push_back(
+            {{x, baseY + height, z}, outward, {static_cast<float>(side) / sides, 1.0F}, material});
+    }
+    for (int side = 0; side < sides; ++side) {
+        const int next = (side + 1) % sides;
+        const std::uint32_t a = base + static_cast<std::uint32_t>(side) * 2U;
+        const std::uint32_t b = base + static_cast<std::uint32_t>(side) * 2U + 1U;
+        const std::uint32_t c = base + static_cast<std::uint32_t>(next) * 2U;
+        const std::uint32_t d = base + static_cast<std::uint32_t>(next) * 2U + 1U;
+        mesh.indices.insert(mesh.indices.end(), {a, c, b, b, c, d});
+    }
+}
+
+CombinedMesh buildSeaSceneMesh(const NatureSimulation& simulation) {
+    CombinedMesh mesh;
+    const CameraState& camera = simulation.camera();
+    const float seaLevel = camera.position.y - 1.6F;
+    const float spanStart = camera.position.z + 40.0F;
+    const float spanEnd = camera.position.z + 1400.0F;
+
+    // Sand floor under the water (a big quad; the terrain shader shades it).
+    const float floorY = seaLevel - 7.0F;
+    appendQuad(mesh, {-4000.0F, floorY, -4000.0F}, {4000.0F, floorY, -4000.0F},
+               {4000.0F, floorY, 4000.0F}, {-4000.0F, floorY, 4000.0F},
+               {0.0F, 1.0F, 0.0F}, 2.0F, {0.02F, 0.02F});
+
+    // Bridge: deck + pillars, running away from the camera on the left.
+    const float bridgeX = camera.position.x - 90.0F;
+    const float deckY = seaLevel + 11.0F;
+    appendBox(mesh, {bridgeX, deckY, (spanStart + spanEnd) * 0.5F},
+              {7.0F, 1.0F, (spanEnd - spanStart) * 0.5F}, 2.0F);
+    for (float z = spanStart; z < spanEnd; z += 46.0F) {
+        appendBox(mesh, {bridgeX, seaLevel + 5.0F, z}, {3.2F, 6.0F, 2.2F}, 2.0F);
+    }
+
+    // Two train cars on the deck (static for now).
+    appendBox(mesh, {bridgeX, deckY + 3.6F, camera.position.z + 190.0F},
+              {3.0F, 2.6F, 16.0F}, 2.0F);
+    appendBox(mesh, {bridgeX, deckY + 3.6F, camera.position.z + 226.0F},
+              {3.0F, 2.6F, 16.0F}, 2.0F);
+
+    // Lighthouse island on the right.
+    const float lightX = camera.position.x + 150.0F;
+    const float lightZ = camera.position.z + 420.0F;
+    appendCylinder(mesh, lightX, seaLevel - 4.0F, lightZ, 34.0F, 12.0F, 14, 0.0F);
+    appendCylinder(mesh, lightX, seaLevel + 8.0F, lightZ, 4.2F, 26.0F, 10, 2.0F);
+    appendCylinder(mesh, lightX, seaLevel + 34.0F, lightZ, 5.4F, 2.0F, 10, 2.0F);
+
+    // Water: one big quad, shaded by the water pass.
+    const float waterY = seaLevel;
+    const auto waterBase = static_cast<std::uint32_t>(mesh.vertices.size());
+    const float waterExtent = 5000.0F;
+    const Vec3 waterCorners[4] = {
+        {camera.position.x - waterExtent, waterY, camera.position.z - waterExtent},
+        {camera.position.x + waterExtent, waterY, camera.position.z - waterExtent},
+        {camera.position.x + waterExtent, waterY, camera.position.z + waterExtent},
+        {camera.position.x - waterExtent, waterY, camera.position.z + waterExtent},
+    };
+    for (const Vec3& corner : waterCorners) {
+        mesh.vertices.push_back({
+            corner,
+            {0.0F, 1.0F, 0.0F},
+            {corner.x * 0.01F, corner.z * 0.01F},
+            1.0F,
+        });
+    }
+    const NSUInteger waterFirstIndex = mesh.indices.size();
+    mesh.indices.insert(
+        mesh.indices.end(),
+        {waterBase, waterBase + 2U, waterBase + 1U,
+         waterBase, waterBase + 3U, waterBase + 2U});
+    mesh.terrainRanges.push_back({0, waterFirstIndex});
+    mesh.riverRange = {waterFirstIndex, 6};
+    return mesh;
+}
+
 CombinedMesh combineMesh(const RenderScene& scene) {
     CombinedMesh combined;
     std::size_t vertexCount = scene.river.vertices.size();
@@ -873,9 +1037,12 @@ int runMetalApp(const MetalAppOptions& options) {
             simulation.advance(1.0 / simulationFramesPerSecond);
         }
         const RenderScene scene = buildRenderScene(simulation.world());
-        const CombinedMesh mesh = combineMesh(scene);
-        const VegetationScene vegetation =
-            buildVegetationScene(simulation.world());
+        const CombinedMesh mesh =
+            options.seaScene ? buildSeaSceneMesh(simulation)
+                             : combineMesh(scene);
+        const VegetationScene vegetation = options.seaScene
+            ? VegetationScene{}
+            : buildVegetationScene(simulation.world());
         // 0/1 = detailed conifer/broadleaf near the camera corridor,
         // 2/3 = silhouette prototypes for everything further away.
         std::array<std::vector<GpuTreeInstance>, 4> gpuTrees;
@@ -934,7 +1101,9 @@ int runMetalApp(const MetalAppOptions& options) {
             newBufferWithLength:pebbleCapacity * sizeof(GpuPebbleInstance)
                         options:MTLResourceStorageModeShared];
         PebbleFieldSettings pebbleSettings;
-        PebbleField pebbleField = buildPebbleField(
+        PebbleField pebbleField = options.seaScene
+            ? PebbleField{}
+            : buildPebbleField(
             simulation.world(), simulation.camera(), pebbleSettings);
         Vec3 pebbleCenter = simulation.camera().position;
         auto uploadPebbleField = [&](const PebbleField& field) {
@@ -961,7 +1130,9 @@ int runMetalApp(const MetalAppOptions& options) {
         grassSettings.radiusMeters = 40.0F;
         grassSettings.cellMeters = 0.38F;
         grassSettings.bladesPerSquareMeter = 34.0F;
-        GrassField grassField = buildGrassField(
+        GrassField grassField = options.seaScene
+            ? GrassField{}
+            : buildGrassField(
             simulation.world(), simulation.camera(), grassSettings);
         constexpr NSUInteger grassCapacity = 200000;
         id<MTLBuffer> grassInstanceBuffer = [device
@@ -1329,10 +1500,12 @@ int runMetalApp(const MetalAppOptions& options) {
                 [shadowEncoder endEncoding];
 
                 const std::vector<std::uint32_t> visibleChunks =
-                    selectVisibleTerrainChunks(
-                        scene,
-                        simulation.camera(),
-                        aspectRatio);
+                    options.seaScene
+                        ? std::vector<std::uint32_t>{0U}
+                        : selectVisibleTerrainChunks(
+                              scene,
+                              simulation.camera(),
+                              aspectRatio);
 
                 // The mirror only needs the ground near the water for the bank
                 // reflection; drawing the whole valley again doubles geometry.
