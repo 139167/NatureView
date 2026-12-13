@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="zh">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>NatureView · 海上列车（JS 版）</title>
+  <style>
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #0b1a2b; }
+    canvas { display: block; }
+    #hud {
+      position: fixed; left: 16px; bottom: 16px; color: #eaf4ff;
+      font: 13px/1.5 -apple-system, "PingFang SC", sans-serif;
+      background: rgba(8, 24, 44, .55); padding: 8px 12px; border-radius: 10px;
+      backdrop-filter: blur(8px);
+    }
+    #hud b { color: #9fd4ff; }
+  </style>
+</head>
+<body>
+  <div id="hud">NatureView · JS/Three.js 重写 · <b>拖动环顾</b> · 滚轮缩放</div>
+  <script type="module" src="./main.js"></script>
+</body>
+</html>
