@@ -1775,6 +1775,15 @@ fragment float4 terrainFragment(
             scattering,
             saturate(1.0 - transmittance.x));
 
+        // Shallow water takes on the turquoise scattering that makes a
+        // sunlit river bed read as "beyond the blue" instead of grey.
+        const float shallowMix = 1.0 - smoothstep(0.6, 3.2, opticalDepth);
+        const float3 shallowScatter = float3(0.055, 0.34, 0.33);
+        const float3 shallowRefracted = mix(
+            refracted,
+            shallowScatter,
+            shallowMix * 0.55);
+
         // Screen-space reflection of the current frame (banks, trees) with an
         // analytic sky fallback, so the water is never a flat colour band.
         // Analytic reflection: a grazing ray reflects the dark far bank,
@@ -1817,7 +1826,7 @@ fragment float4 terrainFragment(
             smoothstep(0.05, 0.6, mirrored.a) * 0.88;
         skyReflection = mix(skyReflection, reflectedTint, mirrorAmount);
         float3 water = mix(
-            refracted,
+            shallowRefracted,
             skyReflection * float3(0.86, 0.93, 1.0),
             saturate(0.12 + fresnel * 1.05));
 
