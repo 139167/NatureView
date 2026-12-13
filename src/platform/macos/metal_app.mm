@@ -1209,16 +1209,17 @@ int runMetalApp(const MetalAppOptions& options) {
                           options:MTLResourceStorageModeShared];
         }
         if (vertexBuffer == nil || indexBuffer == nil ||
-            treeVertexBuffers[0] == nil || treeIndexBuffers[0] == nil ||
-            treeInstanceBuffers[0] == nil ||
-            treeVertexBuffers[1] == nil || treeIndexBuffers[1] == nil ||
-            treeInstanceBuffers[1] == nil ||
-            (!gpuTrees[2].empty() &&
-             (treeVertexBuffers[2] == nil || treeIndexBuffers[2] == nil ||
-              treeInstanceBuffers[2] == nil)) ||
-            (!gpuTrees[3].empty() &&
-             (treeVertexBuffers[3] == nil || treeIndexBuffers[3] == nil ||
-              treeInstanceBuffers[3] == nil))) {
+            (!options.seaScene &&
+             (treeVertexBuffers[0] == nil || treeIndexBuffers[0] == nil ||
+              treeInstanceBuffers[0] == nil ||
+              treeVertexBuffers[1] == nil || treeIndexBuffers[1] == nil ||
+              treeInstanceBuffers[1] == nil ||
+              (!gpuTrees[2].empty() &&
+               (treeVertexBuffers[2] == nil || treeIndexBuffers[2] == nil ||
+                treeInstanceBuffers[2] == nil)) ||
+              (!gpuTrees[3].empty() &&
+               (treeVertexBuffers[3] == nil || treeIndexBuffers[3] == nil ||
+                treeInstanceBuffers[3] == nil))))) {
             std::cerr << "Failed to upload render mesh\n";
             return 1;
         }
