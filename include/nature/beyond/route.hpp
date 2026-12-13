@@ -46,4 +46,10 @@ struct Island {
 [[nodiscard]] const std::vector<Island>& islands();
 [[nodiscard]] float islandHeight(float x, float z, const Island& island);
 
+// Mainland height field around the track, and the combined terrain height
+// (mainland vs. island domes) that the reference uses for its ground mesh.
+[[nodiscard]] float alpineHeight(float x, float z, float lowland);
+[[nodiscard]] float mainlandHeight(float x, float z);
+[[nodiscard]] float terrainHeight(float x, float z);
+
 }  // namespace natureview::beyond
