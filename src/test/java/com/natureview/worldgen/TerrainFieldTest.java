@@ -18,7 +18,7 @@ class TerrainFieldTest {
 
 		assertEquals(
 				new TerrainSample(
-						39,
+						36,
 						63,
 						214,
 						15_397,
@@ -28,14 +28,14 @@ class TerrainFieldTest {
 				field.sample(-900, 0));
 		assertEquals(
 				new TerrainSample(
-						146,
+						117,
 						TerrainSample.NO_WATER,
-						177,
-						6_782,
-						844_741,
-						283_973,
+						216,
+						11_699,
+						869_781,
+						0,
 						TerrainKind.MOUNTAIN),
-				field.sample(285, 0));
+				field.sample(-608, -1_024));
 	}
 
 	@Test

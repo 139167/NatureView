@@ -31,7 +31,7 @@ class NatureViewBiomeSelectorTest {
 
 		assertEquals(
 				NatureViewBiomeRole.FOREST,
-				NatureViewBiomeSelector.roleFor(field.sample(-100, 200)));
+				NatureViewBiomeSelector.roleFor(field.sample(-768, -992)));
 		assertEquals(
 				NatureViewBiomeRole.PLAINS,
 				NatureViewBiomeSelector.roleFor(field.sample(900, 300)));
@@ -40,7 +40,7 @@ class NatureViewBiomeSelectorTest {
 	@Test
 	void mountainSnowLineChoosesRockyOrSnowySlopeRole() {
 		TerrainField field = new TerrainField(SEED);
-		TerrainSample rockyMountain = field.sample(285, 0);
+		TerrainSample rockyMountain = field.sample(-608, -1_024);
 
 		assertEquals(
 				NatureViewBiomeRole.STONY_PEAKS,

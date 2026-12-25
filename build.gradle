@@ -29,6 +29,17 @@ loom {
 			}
 		}
 	}
+
+	if (providers.gradleProperty("natureviewDemoClient").isPresent()) {
+		runs {
+			client {
+				client()
+				runDir "build/natureview-client-demo"
+				vmArg "-Dnatureview.demo=true"
+				programArgs "--quickPlaySingleplayer", "natureview-demo", "--width", "1280", "--height", "720"
+			}
+		}
+	}
 }
 
 dependencies {

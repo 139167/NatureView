@@ -39,56 +39,99 @@ public final class TerrainField {
 		double x = blockX;
 		double z = blockZ;
 
-		double coastX = -610.0
-				+ 150.0 * CoordinateNoise.sample(z / 560.0, 13.7, seed, 101)
-				+ 60.0 * CoordinateNoise.sample(z / 190.0, -29.4, seed, 102);
+		double coastX = coastXAt(z);
 		double inland = x - coastX;
-		double coastBlend = smoothstep(-180.0, 260.0, inland);
+		double coastBlend = smoothstep(-190.0, 230.0, inland);
 
-		double oceanFloor = 39.0
-				+ 15.0 * CoordinateNoise.sample(x / 420.0, z / 420.0, seed, 201)
-				+ 6.0 * CoordinateNoise.sample(x / 130.0, z / 130.0, seed, 202);
-		double inlandReach = smoothstep(0.0, 900.0, inland);
-		double hills = fbm(x / 420.0, z / 420.0, seed, 210, 5, 2.03, 0.5);
-		double rollingMassifs = ridgedFbm(x / 270.0, z / 230.0, seed, 230, 4);
-		double hillAmplitude = 18.0 + 62.0 * inlandReach;
-		double landBase = 65.0
-				+ 9.0 * CoordinateNoise.sample(x / 300.0, z / 300.0, seed, 203)
+		double oceanFloor = 34.0
+				+ 17.0 * CoordinateNoise.sample(x / 430.0, z / 430.0, seed, 201)
+				+ 7.0 * CoordinateNoise.sample(x / 125.0, z / 125.0, seed, 202);
+		double inlandReach = smoothstep(0.0, 1_000.0, inland);
+		double hills = fbm(x / 440.0, z / 400.0, seed, 210, 5, 2.03, 0.52);
+		double rollingMassifs = ridgedFbm(x / 285.0, z / 240.0, seed, 230, 4);
+		double hillAmplitude = 22.0 + 82.0 * inlandReach;
+		double landBase = 64.0
+				+ 13.0 * CoordinateNoise.sample(x / 330.0, z / 310.0, seed, 203)
 				+ hillAmplitude * hills
-				+ inlandReach * (23.0 * rollingMassifs - 7.0);
+				+ inlandReach * (31.0 * rollingMassifs - 11.0);
 		double ground = lerp(oceanFloor, landBase, coastBlend);
 
-		double rangeCenterX = 285.0
-				+ 170.0 * CoordinateNoise.sample(z / 930.0, 4.1, seed, 301)
-				+ 60.0 * CoordinateNoise.sample(z / 310.0, -18.0, seed, 302);
-		double rangeHalfWidth = 300.0
-				+ 65.0 * CoordinateNoise.sample(z / 650.0, 8.5, seed, 303);
+		double rangeCenterX = 150.0
+				+ 0.32 * z
+				+ 150.0 * CoordinateNoise.sample(z / 980.0, 4.1, seed, 301)
+				+ 55.0 * CoordinateNoise.sample(z / 320.0, -18.0, seed, 302);
+		double rangeHalfWidth = 345.0
+				+ 72.0 * CoordinateNoise.sample(z / 680.0, 8.5, seed, 303);
 		double rangeDistance = Math.abs(x - rangeCenterX) / rangeHalfWidth;
-		double mountainMask = 1.0 - smoothstep(0.05, 1.22, rangeDistance);
+		double mountainMask = 1.0 - smoothstep(0.12, 1.28, rangeDistance);
 		double rangeStrength = clamp(
-				0.78 + 0.22 * CoordinateNoise.sample(z / 480.0, 21.0, seed, 304),
-				0.52,
+				0.78 + 0.22 * CoordinateNoise.sample(z / 460.0, 21.0, seed, 304),
+				0.50,
 				1.0);
-		double foldedRidges = ridgedFbm(x / 410.0, z / 330.0, seed, 310, 5);
-		double fineRidges = ridgedFbm((x + z * 0.27) / 185.0, (z - x * 0.11) / 235.0, seed, 320, 4);
-		double ridgeCharacter = smoothstep(0.38, 0.84, foldedRidges * 0.68 + fineRidges * 0.32);
-		double mountainLift = mountainMask * rangeStrength * (48.0 + 190.0 * ridgeCharacter);
+		double warpX = 110.0 * CoordinateNoise.sample(x / 760.0, z / 760.0, seed, 311)
+				+ 38.0 * CoordinateNoise.sample(x / 260.0, z / 260.0, seed, 312);
+		double warpZ = 105.0 * CoordinateNoise.sample(x / 720.0, z / 720.0, seed, 313)
+				+ 34.0 * CoordinateNoise.sample(x / 245.0, z / 245.0, seed, 314);
+		double warpedX = x + warpX;
+		double warpedZ = z + warpZ;
+		double foldedRidges = ridgedFbm(warpedX / 520.0, warpedZ / 390.0, seed, 315, 6);
+		double mountainSpurs = ridgedFbm(
+				(warpedX * 0.82 + warpedZ * 0.57) / 260.0,
+				(-warpedX * 0.57 + warpedZ * 0.82) / 330.0,
+				seed,
+				325,
+				5);
+		double fineRidges = ridgedFbm(warpedX / 105.0, warpedZ / 100.0, seed, 335, 4);
+		double ridgeCharacter = smoothstep(
+				0.50,
+				0.93,
+				foldedRidges * 0.46 + mountainSpurs * 0.36 + fineRidges * 0.18);
+		double massifVariation = fbm(warpedX / 820.0, warpedZ / 700.0, seed, 340, 3, 2.0, 0.5);
+		double massifScale = 0.82 + 0.18 * (massifVariation + 1.0) * 0.5;
+		double mountainLift =
+				mountainMask * rangeStrength * massifScale * (24.0 + 225.0 * ridgeCharacter);
 		ground += mountainLift;
 
-		double riverCenterZ = -115.0
-				+ 160.0 * CoordinateNoise.sample(x / 690.0, 2.7, seed, 401)
-				+ 52.0 * CoordinateNoise.sample(x / 235.0, -7.3, seed, 402);
+		double spurReach = 1.0 - smoothstep(0.58, 1.72, rangeDistance);
+		ground += spurReach * rangeStrength * (14.0 + 44.0 * mountainSpurs);
+
+		double riverCenterZ = mainRiverCenterZ(x);
 		double riverDistance = Math.abs(z - riverCenterZ);
-		double upstream = smoothstep(-180.0, 760.0, inland);
-		double channelHalfWidth = 9.0 + 20.0 * (1.0 - upstream);
-		double valleyHalfWidth = 90.0 + 118.0 * (1.0 - upstream);
+		double upstream = smoothstep(-150.0, 900.0, inland);
+		double channelHalfWidth = 10.0 + 24.0 * (1.0 - upstream);
+		double valleyHalfWidth = 100.0 + 150.0 * (1.0 - upstream);
 		double riverReach = smoothstep(-30.0, 150.0, inland);
 		double valleyMask = (1.0 - smoothstep(channelHalfWidth, valleyHalfWidth, riverDistance)) * riverReach;
-		double riverSurfaceY = SEA_LEVEL_Y + Math.max(0.0, inland) * 0.055;
+		double riverSurfaceY = SEA_LEVEL_Y + Math.max(0.0, inland) * 0.075;
 		double valleyFloor = riverSurfaceY
-				- 4.0
-				+ Math.max(0.0, riverDistance - channelHalfWidth) * 0.07;
+				- 5.0
+				+ Math.max(0.0, riverDistance - channelHalfWidth) * 0.16;
 		ground = lerp(ground, Math.min(ground, valleyFloor), valleyMask);
+
+		double joinX = 185.0;
+		double joinZ = mainRiverCenterZ(joinX);
+		double tributaryCenterX = joinX
+				+ 0.16 * (z - joinZ)
+				+ 105.0 * CoordinateNoise.sample(z / 360.0, 17.1, seed, 410)
+				+ 42.0 * CoordinateNoise.sample(z / 130.0, -8.5, seed, 411);
+		double tributaryDistance = Math.abs(x - tributaryCenterX);
+		double tributaryActive = 1.0 - smoothstep(joinZ - 60.0, joinZ + 45.0, z);
+		double tributaryProgress = smoothstep(joinZ - 850.0, joinZ, z);
+		double tributaryChannel = 7.0 + 11.0 * tributaryProgress;
+		double tributaryValley = 70.0 + 85.0 * tributaryProgress;
+		double tributaryMask =
+				(1.0 - smoothstep(tributaryChannel, tributaryValley, tributaryDistance))
+						* tributaryActive
+						* riverReach;
+		double joinInland = joinX - coastXAt(joinZ);
+		double tributarySurfaceY = SEA_LEVEL_Y
+				+ Math.max(0.0, joinInland) * 0.075
+				+ Math.max(0.0, joinZ - z) * 0.06;
+		double tributaryFloor = tributarySurfaceY
+				- 4.0
+				+ Math.max(0.0, tributaryDistance - tributaryChannel) * 0.15;
+		ground = lerp(ground, Math.min(ground, tributaryFloor), tributaryMask);
+		valleyMask = Math.max(valleyMask, tributaryMask);
 
 		int groundY = clamp((int) Math.round(ground), MIN_GROUND_Y, MAX_GROUND_Y);
 		int waterSurfaceY = TerrainSample.NO_WATER;
@@ -98,6 +141,15 @@ public final class TerrainField {
 
 		if (riverReach > 0.1 && riverDistance <= channelHalfWidth && ground < riverSurfaceY) {
 			int candidate = (int) Math.round(riverSurfaceY);
+			if (candidate > groundY) {
+				waterSurfaceY = Math.max(waterSurfaceY, candidate);
+			}
+		}
+
+		if (tributaryActive > 0.1
+				&& tributaryDistance <= tributaryChannel
+				&& ground < tributarySurfaceY) {
+			int candidate = (int) Math.round(tributarySurfaceY);
 			if (candidate > groundY) {
 				waterSurfaceY = Math.max(waterSurfaceY, candidate);
 			}
@@ -116,7 +168,7 @@ public final class TerrainField {
 		double windwardMoisture = 850_000.0
 				+ 120_000.0 * fbm(x / 760.0, z / 620.0, seed, 510, 3, 2.0, 0.5);
 		double leewardDistance = x - rangeCenterX;
-		double rainShadow = smoothstep(0.0, 470.0, leewardDistance) * 300_000.0;
+		double rainShadow = smoothstep(0.0, 520.0, leewardDistance) * 310_000.0;
 		int moisture = clamp(
 				(int) Math.round(windwardMoisture - rainShadow),
 				80_000,
@@ -166,7 +218,7 @@ public final class TerrainField {
 			return TerrainKind.SNOW_PEAK;
 		}
 
-		if (mountainMask > 0.22 && groundY >= 112) {
+		if (mountainMask > 0.18 && groundY >= 108) {
 			return TerrainKind.MOUNTAIN;
 		}
 
@@ -179,6 +231,19 @@ public final class TerrainField {
 		}
 
 		return TerrainKind.LOWLAND;
+	}
+
+	private double coastXAt(double z) {
+		return -675.0
+				+ 185.0 * CoordinateNoise.sample(z / 600.0, 13.7, seed, 101)
+				+ 68.0 * CoordinateNoise.sample(z / 210.0, -29.4, seed, 102);
+	}
+
+	private double mainRiverCenterZ(double x) {
+		return -95.0
+				+ 240.0 * CoordinateNoise.sample(x / 610.0, 12.3, seed, 401)
+				+ 105.0 * CoordinateNoise.sample(x / 225.0, -9.1, seed, 402)
+				+ 32.0 * CoordinateNoise.sample(x / 82.0, 3.6, seed, 403);
 	}
 
 	private double fbm(

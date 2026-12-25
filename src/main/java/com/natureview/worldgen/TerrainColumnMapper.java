@@ -14,10 +14,22 @@ public final class TerrainColumnMapper {
 	}
 
 	public static TerrainMaterial materialAt(TerrainSample sample, int blockY) {
+		return materialAt(sample, blockY, 0);
+	}
+
+	public static TerrainMaterial materialAt(
+			TerrainSample sample,
+			int blockY,
+			int slopePermille) {
 		if (blockY < TerrainField.MIN_Y || blockY > TerrainField.MAX_Y) {
 			throw new IllegalArgumentException("blockY outside world bounds: " + blockY);
 		}
 
+		if (slopePermille < 0) {
+			throw new IllegalArgumentException("slope must not be negative: " + slopePermille);
+		}
+
+		TerrainMaterial surface = surfaceMaterial(sample, slopePermille);
 		if (blockY > sample.groundY()) {
 			if (sample.hasWater() && blockY <= sample.waterSurfaceY()) {
 				if (blockY == sample.waterSurfaceY() && sample.temperatureMilliDegreesCelsius() <= 0) {
@@ -35,44 +47,54 @@ public final class TerrainColumnMapper {
 		}
 
 		if (blockY == sample.groundY()) {
-			return surfaceMaterial(sample);
+			return surface;
 		}
 
 		if (blockY >= sample.groundY() - SOIL_DEPTH + 1) {
-			return subsoilMaterial(sample);
+			return subsoilMaterial(surface);
 		}
 
 		return blockY < 0 ? TerrainMaterial.DEEPSLATE : TerrainMaterial.STONE;
 	}
 
-	private static TerrainMaterial surfaceMaterial(TerrainSample sample) {
+	private static TerrainMaterial surfaceMaterial(TerrainSample sample, int slopePermille) {
 		return switch (sample.kind()) {
 			case OCEAN -> sample.groundY() >= 50 ? TerrainMaterial.SAND : TerrainMaterial.GRAVEL;
 			case RIVER -> sample.temperatureMilliDegreesCelsius() <= 0
 					? TerrainMaterial.GRAVEL
 					: TerrainMaterial.SAND;
 			case BEACH -> TerrainMaterial.SAND;
-			case SNOW_PEAK -> TerrainMaterial.SNOW_BLOCK;
+			case SNOW_PEAK -> slopePermille >= 1_500
+					? TerrainMaterial.STONE
+					: TerrainMaterial.SNOW_BLOCK;
 			case MOUNTAIN -> {
-				if (sample.groundY() <= sample.snowLineY() - 38) {
+				if (slopePermille >= 1_150) {
+					yield TerrainMaterial.STONE;
+				}
+				if (sample.groundY() <= sample.snowLineY() - 38 && slopePermille <= 750) {
 					yield TerrainMaterial.GRASS_BLOCK;
 				}
 				yield sample.groundY() >= sample.snowLineY() - 18
 						? TerrainMaterial.GRAVEL
 						: TerrainMaterial.STONE;
 			}
-			case LOWLAND, VALLEY, HIGHLAND -> TerrainMaterial.GRASS_BLOCK;
+			case LOWLAND, VALLEY, HIGHLAND -> {
+				if (slopePermille >= 1_350) {
+					yield TerrainMaterial.STONE;
+				}
+				if (slopePermille >= 950) {
+					yield TerrainMaterial.GRAVEL;
+				}
+				yield TerrainMaterial.GRASS_BLOCK;
+			}
 		};
 	}
 
-	private static TerrainMaterial subsoilMaterial(TerrainSample sample) {
-		return switch (sample.kind()) {
-			case LOWLAND, VALLEY, HIGHLAND -> TerrainMaterial.DIRT;
-			case BEACH, RIVER -> TerrainMaterial.SAND;
-			case MOUNTAIN -> sample.groundY() <= sample.snowLineY() - 38
-					? TerrainMaterial.DIRT
-					: TerrainMaterial.STONE;
-			case OCEAN, SNOW_PEAK -> TerrainMaterial.STONE;
+	private static TerrainMaterial subsoilMaterial(TerrainMaterial surface) {
+		return switch (surface) {
+			case GRASS_BLOCK -> TerrainMaterial.DIRT;
+			case SAND -> TerrainMaterial.SAND;
+			default -> TerrainMaterial.STONE;
 		};
 	}
 }

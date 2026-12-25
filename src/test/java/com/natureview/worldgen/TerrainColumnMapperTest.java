@@ -25,7 +25,7 @@ class TerrainColumnMapperTest {
 
 	@Test
 	void leafyLandColumnHasGrassOverDirtOverStone() {
-		TerrainSample lowland = new TerrainField(SEED).sample(-100, 200);
+		TerrainSample lowland = new TerrainField(SEED).sample(-768, -992);
 
 		assertEquals(TerrainKind.LOWLAND, lowland.kind());
 		assertEquals(TerrainMaterial.GRASS_BLOCK, TerrainColumnMapper.materialAt(lowland, lowland.groundY()));
@@ -36,13 +36,16 @@ class TerrainColumnMapperTest {
 	}
 
 	@Test
-	void mountainBareRockAndSnowPeakUseDistinctSurfaceMaterials() {
+	void mountainSlopeExposesRockWhileGentleSnowPeakKeepsItsCap() {
 		TerrainField field = new TerrainField(SEED);
-		TerrainSample mountain = field.sample(285, 0);
-		assertEquals(TerrainMaterial.STONE, TerrainColumnMapper.materialAt(mountain, mountain.groundY()));
+		TerrainSample mountain = field.sample(-608, -1_024);
+		assertEquals(TerrainKind.MOUNTAIN, mountain.kind());
+		assertEquals(TerrainMaterial.GRASS_BLOCK, TerrainColumnMapper.materialAt(mountain, mountain.groundY(), 0));
+		assertEquals(TerrainMaterial.STONE, TerrainColumnMapper.materialAt(mountain, mountain.groundY(), 1_500));
 
 		TerrainSample snowPeak = findKind(field, TerrainKind.SNOW_PEAK);
 		assertEquals(TerrainMaterial.SNOW_BLOCK, TerrainColumnMapper.materialAt(snowPeak, snowPeak.groundY()));
+		assertEquals(TerrainMaterial.STONE, TerrainColumnMapper.materialAt(snowPeak, snowPeak.groundY(), 2_000));
 		assertEquals(TerrainMaterial.STONE, TerrainColumnMapper.materialAt(snowPeak, snowPeak.groundY() - 1));
 	}
 

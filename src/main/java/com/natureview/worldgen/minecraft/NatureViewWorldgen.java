@@ -30,6 +30,9 @@ public final class NatureViewWorldgen {
 	public static void finalizeChunk(ChunkAccess chunk, long seed, RegistryAccess registryAccess) {
 		TerrainField field = new TerrainField(seed);
 		replaceChunk(chunk, field);
+		for (BlockPos blockEntityPos : java.util.Set.copyOf(chunk.getBlockEntitiesPos())) {
+			chunk.removeBlockEntity(blockEntityPos);
+		}
 		NatureViewBiomes.fill(chunk, field, registryAccess);
 		NatureViewDecorator.decorate(chunk, seed);
 	}
@@ -46,8 +49,9 @@ public final class NatureViewWorldgen {
 			for (int localZ = 0; localZ < 16; localZ++) {
 				int blockZ = chunkMinZ + localZ;
 				TerrainSample sample = field.sample(blockX, blockZ);
+				int slopePermille = slopePermille(field, blockX, blockZ, sample.groundY());
 				for (int blockY = minimumY; blockY <= maximumY; blockY++) {
-					TerrainMaterial material = TerrainColumnMapper.materialAt(sample, blockY);
+					TerrainMaterial material = TerrainColumnMapper.materialAt(sample, blockY, slopePermille);
 					BlockState target = blockState(material);
 					cursor.set(blockX, blockY, blockZ);
 					if (chunk.getBlockState(cursor) != target) {
@@ -56,6 +60,14 @@ public final class NatureViewWorldgen {
 				}
 			}
 		}
+	}
+
+	private static int slopePermille(TerrainField field, int blockX, int blockZ, int groundY) {
+		int west = Math.abs(field.sample(blockX - 2, blockZ).groundY() - groundY);
+		int east = Math.abs(field.sample(blockX + 2, blockZ).groundY() - groundY);
+		int north = Math.abs(field.sample(blockX, blockZ - 2).groundY() - groundY);
+		int south = Math.abs(field.sample(blockX, blockZ + 2).groundY() - groundY);
+		return Math.max(Math.max(west, east), Math.max(north, south)) * 1_000 / 2;
 	}
 
 	private static BlockState blockState(TerrainMaterial material) {

@@ -49,15 +49,24 @@ class TerrainPreviewTest {
 			return mixRgb(rgb(62, 126, 157), rgb(11, 37, 78), depth);
 		}
 
+		int slopePermille = slopePermille(field, blockX, blockZ, sample.groundY());
+		TerrainMaterial surface = TerrainColumnMapper.materialAt(
+				sample,
+				sample.groundY(),
+				slopePermille);
 		int base;
-		if (sample.retainsSnow()) {
+		if (surface == TerrainMaterial.SNOW_BLOCK) {
 			double cold = Math.min(1.0, (sample.snowLineY() - sample.groundY() + 35) / 70.0);
 			base = mixRgb(rgb(238, 244, 247), rgb(183, 202, 220), cold);
-		} else if (sample.kind() == TerrainKind.BEACH) {
+		} else if (surface == TerrainMaterial.SAND) {
 			base = rgb(206, 188, 136);
-		} else if (sample.kind() == TerrainKind.MOUNTAIN) {
+		} else if (surface == TerrainMaterial.STONE) {
 			double altitude = Math.min(1.0, (sample.groundY() - 100) / 170.0);
-			base = mixRgb(rgb(105, 112, 91), rgb(145, 147, 143), altitude);
+			base = mixRgb(rgb(92, 98, 90), rgb(140, 142, 142), altitude);
+		} else if (surface == TerrainMaterial.GRAVEL) {
+			base = rgb(123, 124, 113);
+		} else if (sample.kind() == TerrainKind.MOUNTAIN) {
+			base = rgb(102, 126, 82);
 		} else if (sample.kind() == TerrainKind.HIGHLAND) {
 			base = mixRgb(rgb(115, 132, 79), rgb(111, 116, 96), sample.moisture() * 0.5);
 		} else if (sample.kind() == TerrainKind.VALLEY) {
@@ -79,6 +88,14 @@ class TerrainPreviewTest {
 		}
 
 		return shaded;
+	}
+
+	private static int slopePermille(TerrainField field, int blockX, int blockZ, int groundY) {
+		int west = Math.abs(field.sample(blockX - 2, blockZ).groundY() - groundY);
+		int east = Math.abs(field.sample(blockX + 2, blockZ).groundY() - groundY);
+		int north = Math.abs(field.sample(blockX, blockZ - 2).groundY() - groundY);
+		int south = Math.abs(field.sample(blockX, blockZ + 2).groundY() - groundY);
+		return Math.max(Math.max(west, east), Math.max(north, south)) * 1_000 / 2;
 	}
 
 	private static int rgb(int red, int green, int blue) {

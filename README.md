@@ -72,8 +72,28 @@ ground cover adds short grass, ferns, dandelions and poppies on suitable soil.
 The isolated runtime smoke test confirmed an oak trunk, persistent oak canopy
 and forest fern in the generated chunk.
 
+## Real-client M2 demo
+
+The reproducible demo mode uses an isolated client directory and captures real
+Minecraft frames:
+
+```sh
+./gradlew runClient -PnatureviewDemoClient
+```
+
+The current vanilla-client captures are 2560 × 1440 and have no offline terrain
+overlay or shader substitution:
+
+![Snow canyon and distant peaks](docs/screenshots/m2-real-snow-canyon.webp)
+
+![Forest river canyon](docs/screenshots/m2-real-river-forest.webp)
+
+![Windward forest hills](docs/screenshots/m2-real-windward-forest.webp)
+
+![Alpine snow ridge](docs/screenshots/m2-real-alpine-ridge.webp)
+
 The terrain and ecology proof is not yet the finished M2 experience: client-side
-visual review, six fixed viewpoints, frame timing and shader/integration-pack
+visual polish, six fixed viewpoints, frame timing and shader/integration-pack
 work remain.
 
 The `/nv state` and save-reload smoke test is complete as well: an isolated
