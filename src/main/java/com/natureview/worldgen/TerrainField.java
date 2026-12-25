@@ -102,7 +102,7 @@ public final class TerrainField {
 		double valleyHalfWidth = 100.0 + 150.0 * (1.0 - upstream);
 		double riverReach = smoothstep(-30.0, 150.0, inland);
 		double valleyMask = (1.0 - smoothstep(channelHalfWidth, valleyHalfWidth, riverDistance)) * riverReach;
-		double riverSurfaceY = SEA_LEVEL_Y + Math.max(0.0, inland) * 0.075;
+		double riverSurfaceY = riverSurfaceY(x, z);
 		double valleyFloor = riverSurfaceY
 				- 5.0
 				+ Math.max(0.0, riverDistance - channelHalfWidth) * 0.16;
@@ -123,10 +123,8 @@ public final class TerrainField {
 				(1.0 - smoothstep(tributaryChannel, tributaryValley, tributaryDistance))
 						* tributaryActive
 						* riverReach;
-		double joinInland = joinX - coastXAt(joinZ);
-		double tributarySurfaceY = SEA_LEVEL_Y
-				+ Math.max(0.0, joinInland) * 0.075
-				+ Math.max(0.0, joinZ - z) * 0.06;
+		double tributarySurfaceY = riverSurfaceY(joinX, joinZ)
+				+ 2.0 * Math.floor(Math.max(0.0, joinZ - z) / 42.0);
 		double tributaryFloor = tributarySurfaceY
 				- 4.0
 				+ Math.max(0.0, tributaryDistance - tributaryChannel) * 0.15;
@@ -244,6 +242,15 @@ public final class TerrainField {
 				+ 240.0 * CoordinateNoise.sample(x / 610.0, 12.3, seed, 401)
 				+ 105.0 * CoordinateNoise.sample(x / 225.0, -9.1, seed, 402)
 				+ 32.0 * CoordinateNoise.sample(x / 82.0, 3.6, seed, 403);
+	}
+
+	/**
+	 * Discrete reaches turn an otherwise continuous slope into pools separated
+	 * by occasional short falls instead of a staircase every few blocks.
+	 */
+	private double riverSurfaceY(double x, double z) {
+		double inlandDistance = Math.max(0.0, x - coastXAt(z));
+		return SEA_LEVEL_Y + 2.0 * Math.floor(inlandDistance / 64.0);
 	}
 
 	private double fbm(

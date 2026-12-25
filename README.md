@@ -82,7 +82,8 @@ Minecraft frames:
 ```
 
 The current vanilla-client captures are 2560 × 1440 and have no offline terrain
-overlay or shader substitution:
+overlay or shader substitution. They include the stepped-pool/waterfall river
+profile and the stratified granite, diorite, andesite, tuff and snow geology:
 
 ![Snow canyon and distant peaks](docs/screenshots/m2-real-snow-canyon.webp)
 

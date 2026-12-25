@@ -4,6 +4,8 @@ import com.natureview.worldgen.TerrainColumnMapper;
 import com.natureview.worldgen.TerrainField;
 import com.natureview.worldgen.TerrainMaterial;
 import com.natureview.worldgen.TerrainSample;
+import com.natureview.worldgen.RockStrata;
+import com.natureview.worldgen.RockType;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.RegistryAccess;
@@ -52,7 +54,7 @@ public final class NatureViewWorldgen {
 				int slopePermille = slopePermille(field, blockX, blockZ, sample.groundY());
 				for (int blockY = minimumY; blockY <= maximumY; blockY++) {
 					TerrainMaterial material = TerrainColumnMapper.materialAt(sample, blockY, slopePermille);
-					BlockState target = blockState(material);
+					BlockState target = blockState(material, field.seed(), blockX, blockY, blockZ);
 					cursor.set(blockX, blockY, blockZ);
 					if (chunk.getBlockState(cursor) != target) {
 						chunk.setBlockState(cursor, target, 0);
@@ -70,14 +72,25 @@ public final class NatureViewWorldgen {
 		return Math.max(Math.max(west, east), Math.max(north, south)) * 1_000 / 2;
 	}
 
-	private static BlockState blockState(TerrainMaterial material) {
+	private static BlockState blockState(
+			TerrainMaterial material,
+			long seed,
+			int blockX,
+			int blockY,
+			int blockZ) {
 		Block block = switch (material) {
 			case AIR -> Blocks.AIR;
 			case WATER -> Blocks.WATER;
 			case ICE -> Blocks.ICE;
 			case BEDROCK -> Blocks.BEDROCK;
 			case DEEPSLATE -> Blocks.DEEPSLATE;
-			case STONE -> Blocks.STONE;
+			case STONE -> switch (RockStrata.typeAt(seed, blockX, blockY, blockZ)) {
+				case STONE -> Blocks.STONE;
+				case ANDESITE -> Blocks.ANDESITE;
+				case DIORITE -> Blocks.DIORITE;
+				case GRANITE -> Blocks.GRANITE;
+				case TUFF -> Blocks.TUFF;
+			};
 			case DIRT -> Blocks.DIRT;
 			case SAND -> Blocks.SAND;
 			case GRAVEL -> Blocks.GRAVEL;
