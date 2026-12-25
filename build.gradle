@@ -38,6 +38,7 @@ test {
 	useJUnitPlatform()
 	maxParallelForks = 1
 	maxHeapSize = "512m"
+	systemProperty "java.awt.headless", "true"
 }
 
 processResources {

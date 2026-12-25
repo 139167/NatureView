@@ -50,6 +50,14 @@ The M1 field sampler is a deterministic environmental baseline, not the final
 climate or hydrology model. The next player-visible milestone is M2: the first
 2 km × 2 km coastal-to-alpine place that proves the world can look and feel epic.
 
+Terrain work has started in pure Java: one seed now defines a continuous western
+ocean and coast, rolling inland country, a broad folded mountain range, a river
+valley climbing back into the range, windward moisture and leeward rain shadow,
+plus altitude- and temperature-driven snow lines. Headless tests render an
+offline review map, sample golden terrain columns and reject broken relief,
+missing landscape roles, abrupt steps, weak rain shadow or incoherent snow.
+Minecraft chunk generation has not yet been wired to this field.
+
 The in-game `/nv state` and save-reload smoke test remains to be performed in a
 real world; automated verification stays headless so it does not interrupt
 normal desktop use.
