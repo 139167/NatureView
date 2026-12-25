@@ -1,0 +1,31 @@
+{
+	"schemaVersion": 1,
+	"id": "natureview",
+	"version": "${version}",
+	"name": "NatureView",
+	"description": "Deterministic natural-world foundations for Minecraft: terrain, climate, hydrology and weather from one coherent state.",
+	"authors": [
+		"MMiter"
+	],
+	"contact": {
+		"homepage": "https://github.com/139167/NatureView",
+		"sources": "https://github.com/139167/NatureView"
+	},
+	"license": "CC0-1.0",
+	"icon": "assets/natureview/icon.png",
+	"environment": "*",
+	"entrypoints": {
+		"main": [
+			"com.natureview.NatureViewMod"
+		],
+		"client": [
+			"com.natureview.client.NatureViewClient"
+		]
+	},
+	"depends": {
+		"fabricloader": ">=0.20.1",
+		"minecraft": "~26.4.1",
+		"java": ">=25",
+		"fabric-api": "*"
+	}
+}
