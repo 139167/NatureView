@@ -59,13 +59,20 @@ missing landscape roles, abrupt steps, weak rain shadow or incoherent snow.
 
 The pure sampler is now mapped to vertical block materials and wired into the
 vanilla overworld `NoiseBasedChunkGenerator` through a Fabric Mixin at the end of
-terrain construction. A real-world smoke test is still required to validate
-runtime remapping, the generated appearance, spawn behavior and interaction with
-vanilla decorations before this is called a complete M2 world.
+terrain construction. A second pass after vanilla decorations restores
+NatureView as the final authority and maps the sampled climate to matching
+vanilla biome roles. An isolated headless server smoke test confirmed warm-ocean
+water, `ocean`, `stony_peaks`, `forest` grassland and rain-shadow `plains`, with
+no Mixin injection errors.
 
-The in-game `/nv state` and save-reload smoke test remains to be performed in a
-real world; automated verification stays headless so it does not interrupt
-normal desktop use.
+The terrain proof is not yet the finished M2 experience: client-side visual
+review, six fixed viewpoints, frame timing, shader/integration-pack work and
+NatureView-owned vegetation remain.
+
+The `/nv state` and save-reload smoke test is complete as well: an isolated
+dedicated server persisted physical tick 926, restored that checkpoint on
+restart, and continued advancing deterministically. Automated and runtime smoke
+verification stays headless so it does not interrupt normal desktop use.
 
 The milestones and acceptance criteria live in [docs/ROADMAP.md](docs/ROADMAP.md).
 

@@ -20,6 +20,15 @@ loom {
 			sourceSet sourceSets.client
 		}
 	}
+
+	if (providers.gradleProperty("natureviewSmokeServer").isPresent()) {
+		runs {
+			server {
+				server()
+				runDir "build/natureview-server-smoke"
+			}
+		}
+	}
 }
 
 dependencies {

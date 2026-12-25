@@ -35,7 +35,7 @@
 - `./gradlew runClient` 已启动并进入新世界，`/seed` 可用。
 - 截图：`docs/screenshots/m0-*.webp`。
 
-## M1 — 自然状态心跳（核心实现完成，游戏内存档联合验收待做）
+## M1 — 自然状态心跳（已完成）
 
 - 纯 Java 的 `com.natureview.core`：20 Hz 固定 tick，seed 驱动。
 - 最小字段：风矢量、云量、降水、温度、土壤湿度。
@@ -46,7 +46,7 @@
 
 已落地：纯 Java 定点核心、版本化 canonical 编码与 SHA-256、固定 tick 模拟器、Fabric 服务端 tick 接线、`/nv state`、Minecraft `SavedData` 存档桥接，以及 golden hash 在内的 JUnit 对拍。当前字段采样器是 M1 的可复现宏观驱动基线，不代表最终气候物理模型。
 
-待做：启动一次真实世界，在游戏内执行 `/nv state`，保存、退出并重载后确认 tick/hash 续接。为不打断正常桌面使用，这一步没有放进无界面自动化构建。
+游戏内联合验收已通过隔离无界面专用服务端完成，没有打开客户端窗口或触碰 `run/` 开发世界：`/nv state` 返回 seed/tick/hash 与全部自然字段；保存并停止后，同一世界重启日志确认 `NatureView state restored`，tick 从持久化检查点继续推进。
 
 ## M2 — 第一块能看的地（2 km × 2 km 样板，地形核心进行中）
 
@@ -58,7 +58,11 @@
 
 M2 进行中：已实现 Minecraft-free 的确定性地形场核心，同一个 seed 在 2 km 区域中生成西岸海洋与沙滩、内陆丘陵、宽阔褶皱山系、上溯入山的河谷、温度/降水和雨影，以及由海拔与局地温度共同决定的雪线。离线 headless 渲染用于快速审阅海岸到雪山的构图。
 
-方块层已接入：地形场通过 Fabric Mixin 接到主世界 `NoiseBasedChunkGenerator` 的 terrain 完成点，在高度图与装饰生成前替换区块列；`TerrainColumnMapper` 负责基岩、深板岩、石层、土/草、砂砾、裸岩、雪盖、水与冷河冰面的垂直层序。27 项自动化测试覆盖地形、列映射和 M1 核心；仍需启动隔离真实世界确认 Mixin 运行时注入、实际区块外观、出生点和 vanilla 装饰是否适配，因此暂不宣称 M2 已完成。
+方块层已接入：地形场通过 Fabric Mixin 接到主世界 `NoiseBasedChunkGenerator` 的 terrain 完成点，在高度图与装饰生成前替换区块列；`TerrainColumnMapper` 负责基岩、深板岩、石层、土/草、砂砾、裸岩、雪盖、水与冷河冰面的垂直层序。装饰结束后再次声明 NatureView 方块列为最终权威，并把温度、湿度和地貌映射到原版生物群系角色，保证冰冻、植被与天气背景不互相冲突。
+
+隔离服务端运行时验收已通过：暖海洋保持水且为 `ocean`，山坡为 `stony_peaks`，迎风低地为草方块与 `forest`，背风雨影为 `plains`。原版装饰目前会被第二次权威写入清除，后续需要 NatureView 自己的植被与生态装饰。
+
+30 项自动化测试覆盖地形、群系角色、列映射和 M1 核心。M2 仍需完成客户端真实视觉审阅、6 个固定观景点与帧时间记录、Sodium/Iris/Distant Horizons/shader 接入，以及植被、水体和最终材质表现，因此暂不宣称 M2 已完成。
 
 ## M3 — 世界活起来
 

@@ -6,6 +6,7 @@ import com.natureview.worldgen.TerrainMaterial;
 import com.natureview.worldgen.TerrainSample;
 
 import net.minecraft.core.BlockPos;
+import net.minecraft.core.RegistryAccess;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
@@ -19,7 +20,20 @@ public final class NatureViewWorldgen {
 	}
 
 	public static void replaceChunk(ChunkAccess chunk, long seed) {
+		replaceChunk(chunk, new TerrainField(seed));
+	}
+
+	/**
+	 * Restores NatureView as the final authority after vanilla decoration and
+	 * assigns matching provisional vanilla biome roles for climate behavior.
+	 */
+	public static void finalizeChunk(ChunkAccess chunk, long seed, RegistryAccess registryAccess) {
 		TerrainField field = new TerrainField(seed);
+		replaceChunk(chunk, field);
+		NatureViewBiomes.fill(chunk, field, registryAccess);
+	}
+
+	private static void replaceChunk(ChunkAccess chunk, TerrainField field) {
 		int minimumY = chunk.getMinY();
 		int maximumY = minimumY + chunk.getHeight() - 1;
 		int chunkMinX = chunk.getPos().getMinBlockX();
