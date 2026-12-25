@@ -31,6 +31,7 @@ public final class NatureViewWorldgen {
 		TerrainField field = new TerrainField(seed);
 		replaceChunk(chunk, field);
 		NatureViewBiomes.fill(chunk, field, registryAccess);
+		NatureViewDecorator.decorate(chunk, seed);
 	}
 
 	private static void replaceChunk(ChunkAccess chunk, TerrainField field) {

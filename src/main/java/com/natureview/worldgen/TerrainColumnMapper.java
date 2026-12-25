@@ -53,9 +53,14 @@ public final class TerrainColumnMapper {
 					: TerrainMaterial.SAND;
 			case BEACH -> TerrainMaterial.SAND;
 			case SNOW_PEAK -> TerrainMaterial.SNOW_BLOCK;
-			case MOUNTAIN -> sample.groundY() >= sample.snowLineY() - 18
-					? TerrainMaterial.GRAVEL
-					: TerrainMaterial.STONE;
+			case MOUNTAIN -> {
+				if (sample.groundY() <= sample.snowLineY() - 38) {
+					yield TerrainMaterial.GRASS_BLOCK;
+				}
+				yield sample.groundY() >= sample.snowLineY() - 18
+						? TerrainMaterial.GRAVEL
+						: TerrainMaterial.STONE;
+			}
 			case LOWLAND, VALLEY, HIGHLAND -> TerrainMaterial.GRASS_BLOCK;
 		};
 	}
@@ -64,7 +69,10 @@ public final class TerrainColumnMapper {
 		return switch (sample.kind()) {
 			case LOWLAND, VALLEY, HIGHLAND -> TerrainMaterial.DIRT;
 			case BEACH, RIVER -> TerrainMaterial.SAND;
-			case OCEAN, SNOW_PEAK, MOUNTAIN -> TerrainMaterial.STONE;
+			case MOUNTAIN -> sample.groundY() <= sample.snowLineY() - 38
+					? TerrainMaterial.DIRT
+					: TerrainMaterial.STONE;
+			case OCEAN, SNOW_PEAK -> TerrainMaterial.STONE;
 		};
 	}
 }

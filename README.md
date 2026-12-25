@@ -65,9 +65,16 @@ vanilla biome roles. An isolated headless server smoke test confirmed warm-ocean
 water, `ocean`, `stony_peaks`, `forest` grassland and rain-shadow `plains`, with
 no Mixin injection errors.
 
-The terrain proof is not yet the finished M2 experience: client-side visual
-review, six fixed viewpoints, frame timing, shader/integration-pack work and
-NatureView-owned vegetation remain.
+NatureView now owns its vegetation too: temperature, moisture, terrain role,
+altitude and slope choose oak, birch and spruce density; multiscale patches open
+forest glades and meadows; tree canopies continue across chunk borders; and
+ground cover adds short grass, ferns, dandelions and poppies on suitable soil.
+The isolated runtime smoke test confirmed an oak trunk, persistent oak canopy
+and forest fern in the generated chunk.
+
+The terrain and ecology proof is not yet the finished M2 experience: client-side
+visual review, six fixed viewpoints, frame timing and shader/integration-pack
+work remain.
 
 The `/nv state` and save-reload smoke test is complete as well: an isolated
 dedicated server persisted physical tick 926, restored that checkpoint on

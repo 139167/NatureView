@@ -30,6 +30,21 @@ final class CoordinateNoise {
 		return lerp(south, north, v);
 	}
 
+	static long hash(long seed, long x, long z, int channel) {
+		return mix64(seed
+				^ (x * 0x9E3779B97F4A7C15L)
+				^ (z * 0xC2B2AE3D27D4EB4FL)
+				^ ((long) channel * 0x165667B19E3779F9L));
+	}
+
+	/**
+	 * @return a uniformly distributed fixed-point fraction in [0, 1,000,000)
+	 */
+	static int fraction(long seed, long x, long z, int channel) {
+		long highBits = (hash(seed, x, z, channel) >>> 40) & 0xFFFFFFL;
+		return (int) (highBits * 1_000_000L / 0x1000000L);
+	}
+
 	private static double lattice(long x, long z, long seed, int channel) {
 		long mixed = seed
 				^ (x * 0x9E3779B97F4A7C15L)
