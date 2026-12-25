@@ -3,6 +3,18 @@
 A Fabric mod for a coherent, deterministic natural world in Minecraft Java Edition.
 Terrain, climate, hydrology and weather will all read from one authoritative state.
 
+## Product goal
+
+NatureView exists to create an **epic, beautiful, believable world that players genuinely want to explore**:
+
+- a world large enough for long journeys without seams or repetition;
+- terrain with real scale, structure and memorable natural landmarks;
+- weather, water, climate and ecology connected by visible causal consequences;
+- audiovisual presentation that makes the world worth stopping for;
+- deterministic state and simulation as the foundation that keeps that experience trustworthy over time.
+
+Determinism, hashes and tick rates are engineering guarantees, not the product by themselves. The complete product target, design principles and acceptance direction live in [docs/ROADMAP.md](docs/ROADMAP.md).
+
 ## Target
 
 - Minecraft Java Edition **26.4.1**
@@ -24,8 +36,23 @@ The development client stores its world under `run/`.
 
 ## Status
 
-Scaffold only. Next: the tick-level natural state, an `/nv` command and HUD marker,
-then the first weather field ("one rain front coming in from the sea").
+The M1 natural-state heartbeat is implemented:
+
+- a pure-Java, seed-driven state at a fixed 20 ticks/second, with fixed-point
+  wind, cloud cover, precipitation, temperature and soil moisture;
+- canonical versioned bytes and a SHA-256 state hash, locked by golden-vector
+  tests;
+- a server-authoritative tick hook, world-save persistence and `/nv state`;
+- headless JUnit checks for determinism, divergence, reload continuation,
+  frame-independent advancement, bounds and persistence encoding.
+
+The M1 field sampler is a deterministic environmental baseline, not the final
+climate or hydrology model. The next player-visible milestone is M2: the first
+2 km × 2 km coastal-to-alpine place that proves the world can look and feel epic.
+
+The in-game `/nv state` and save-reload smoke test remains to be performed in a
+real world; automated verification stays headless so it does not interrupt
+normal desktop use.
 
 The milestones and acceptance criteria live in [docs/ROADMAP.md](docs/ROADMAP.md).
 

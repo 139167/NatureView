@@ -1,5 +1,8 @@
 package com.natureview;
 
+import com.natureview.command.NatureViewCommands;
+import com.natureview.server.NatureViewServer;
+
 import net.fabricmc.api.ModInitializer;
 
 import net.minecraft.resources.Identifier;
@@ -14,6 +17,8 @@ public class NatureViewMod implements ModInitializer {
 
 	@Override
 	public void onInitialize() {
+		NatureViewServer.registerEvents();
+		NatureViewCommands.registerEvents();
 		LOGGER.info("NatureView loaded: terrain, climate, hydrology and weather will share one state.");
 	}
 
