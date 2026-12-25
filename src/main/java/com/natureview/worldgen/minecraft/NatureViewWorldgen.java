@@ -1,0 +1,62 @@
+package com.natureview.worldgen.minecraft;
+
+import com.natureview.worldgen.TerrainColumnMapper;
+import com.natureview.worldgen.TerrainField;
+import com.natureview.worldgen.TerrainMaterial;
+import com.natureview.worldgen.TerrainSample;
+
+import net.minecraft.core.BlockPos;
+import net.minecraft.world.level.block.Block;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.block.state.BlockState;
+import net.minecraft.world.level.chunk.ChunkAccess;
+
+/**
+ * Minecraft adapter for the pure-Java NatureView terrain field.
+ */
+public final class NatureViewWorldgen {
+	private NatureViewWorldgen() {
+	}
+
+	public static void replaceChunk(ChunkAccess chunk, long seed) {
+		TerrainField field = new TerrainField(seed);
+		int minimumY = chunk.getMinY();
+		int maximumY = minimumY + chunk.getHeight() - 1;
+		int chunkMinX = chunk.getPos().getMinBlockX();
+		int chunkMinZ = chunk.getPos().getMinBlockZ();
+		BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
+
+		for (int localX = 0; localX < 16; localX++) {
+			int blockX = chunkMinX + localX;
+			for (int localZ = 0; localZ < 16; localZ++) {
+				int blockZ = chunkMinZ + localZ;
+				TerrainSample sample = field.sample(blockX, blockZ);
+				for (int blockY = minimumY; blockY <= maximumY; blockY++) {
+					TerrainMaterial material = TerrainColumnMapper.materialAt(sample, blockY);
+					BlockState target = blockState(material);
+					cursor.set(blockX, blockY, blockZ);
+					if (chunk.getBlockState(cursor) != target) {
+						chunk.setBlockState(cursor, target, 0);
+					}
+				}
+			}
+		}
+	}
+
+	private static BlockState blockState(TerrainMaterial material) {
+		Block block = switch (material) {
+			case AIR -> Blocks.AIR;
+			case WATER -> Blocks.WATER;
+			case ICE -> Blocks.ICE;
+			case BEDROCK -> Blocks.BEDROCK;
+			case DEEPSLATE -> Blocks.DEEPSLATE;
+			case STONE -> Blocks.STONE;
+			case DIRT -> Blocks.DIRT;
+			case SAND -> Blocks.SAND;
+			case GRAVEL -> Blocks.GRAVEL;
+			case GRASS_BLOCK -> Blocks.GRASS_BLOCK;
+			case SNOW_BLOCK -> Blocks.SNOW_BLOCK;
+		};
+		return block.defaultBlockState();
+	}
+}

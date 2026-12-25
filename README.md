@@ -56,7 +56,12 @@ valley climbing back into the range, windward moisture and leeward rain shadow,
 plus altitude- and temperature-driven snow lines. Headless tests render an
 offline review map, sample golden terrain columns and reject broken relief,
 missing landscape roles, abrupt steps, weak rain shadow or incoherent snow.
-Minecraft chunk generation has not yet been wired to this field.
+
+The pure sampler is now mapped to vertical block materials and wired into the
+vanilla overworld `NoiseBasedChunkGenerator` through a Fabric Mixin at the end of
+terrain construction. A real-world smoke test is still required to validate
+runtime remapping, the generated appearance, spawn behavior and interaction with
+vanilla decorations before this is called a complete M2 world.
 
 The in-game `/nv state` and save-reload smoke test remains to be performed in a
 real world; automated verification stays headless so it does not interrupt

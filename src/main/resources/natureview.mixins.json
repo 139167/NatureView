@@ -1,0 +1,11 @@
+{
+	"required": true,
+	"package": "com.natureview.mixin",
+	"compatibilityLevel": "JAVA_25",
+	"mixins": [
+		"NoiseBasedChunkGeneratorMixin"
+	],
+	"injectors": {
+		"defaultRequire": 1
+	}
+}
