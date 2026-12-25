@@ -22,7 +22,7 @@ public final class TerrainField {
 	public static final int HERO_REGION_MAX_BLOCK = 1_023;
 
 	private static final int MIN_GROUND_Y = 20;
-	private static final int MAX_GROUND_Y = 300;
+	private static final int MAX_GROUND_Y = 312;
 	private static final double LAPSE_RATE_MILLI_DEGREES_PER_BLOCK = 72.0;
 
 	private final long seed;
@@ -56,18 +56,11 @@ public final class TerrainField {
 				+ inlandReach * (31.0 * rollingMassifs - 11.0);
 		double ground = lerp(oceanFloor, landBase, coastBlend);
 
-		double rangeCenterX = 150.0
-				+ 0.32 * z
-				+ 150.0 * CoordinateNoise.sample(z / 980.0, 4.1, seed, 301)
-				+ 55.0 * CoordinateNoise.sample(z / 320.0, -18.0, seed, 302);
-		double rangeHalfWidth = 345.0
-				+ 72.0 * CoordinateNoise.sample(z / 680.0, 8.5, seed, 303);
+		double rangeCenterX = rangeCenterX(z);
+		double rangeHalfWidth = rangeHalfWidth(z);
 		double rangeDistance = Math.abs(x - rangeCenterX) / rangeHalfWidth;
 		double mountainMask = 1.0 - smoothstep(0.12, 1.28, rangeDistance);
-		double rangeStrength = clamp(
-				0.78 + 0.22 * CoordinateNoise.sample(z / 460.0, 21.0, seed, 304),
-				0.50,
-				1.0);
+		double rangeStrength = rangeStrength(z);
 		double warpX = 110.0 * CoordinateNoise.sample(x / 760.0, z / 760.0, seed, 311)
 				+ 38.0 * CoordinateNoise.sample(x / 260.0, z / 260.0, seed, 312);
 		double warpZ = 105.0 * CoordinateNoise.sample(x / 720.0, z / 720.0, seed, 313)
@@ -86,11 +79,28 @@ public final class TerrainField {
 				0.50,
 				0.93,
 				foldedRidges * 0.46 + mountainSpurs * 0.36 + fineRidges * 0.18);
+		double summitSignal = smoothstep(
+				0.62,
+				0.96,
+				ridgeCharacter * (0.68 + 0.32 * fineRidges));
+		double cirqueSignal = fbm(warpedX / 310.0, warpedZ / 280.0, seed, 345, 3, 2.0, 0.5);
+		double cirqueCut = smoothstep(0.30, 0.72, cirqueSignal)
+				* mountainMask
+				* mountainMask
+				* rangeStrength;
+		double fractureSignal = Math.abs(fbm(warpedX / 170.0, warpedZ / 145.0, seed, 350, 3, 2.0, 0.5));
+		double ravineCut = (1.0 - smoothstep(0.0, 0.22, fractureSignal))
+				* mountainMask
+				* mountainMask
+				* rangeStrength
+				* (0.35 + 0.65 * (1.0 - ridgeCharacter));
 		double massifVariation = fbm(warpedX / 820.0, warpedZ / 700.0, seed, 340, 3, 2.0, 0.5);
 		double massifScale = 0.82 + 0.18 * (massifVariation + 1.0) * 0.5;
 		double mountainLift =
-				mountainMask * rangeStrength * massifScale * (24.0 + 225.0 * ridgeCharacter);
+				mountainMask * rangeStrength * massifScale * (24.0 + 225.0 * ridgeCharacter)
+						+ mountainMask * rangeStrength * summitSignal * 62.0;
 		ground += mountainLift;
+		ground -= cirqueCut * 31.0 + ravineCut * 26.0;
 
 		double spurReach = 1.0 - smoothstep(0.58, 1.72, rangeDistance);
 		ground += spurReach * rangeStrength * (14.0 + 44.0 * mountainSpurs);
@@ -153,24 +163,35 @@ public final class TerrainField {
 			}
 		}
 
+		double oceanMoisture = 885_000.0
+				+ 120_000.0 * fbm(x / 760.0, z / 620.0, seed, 510, 3, 2.0, 0.5);
+		double windSlope = (((CoordinateNoise.hash(seed, 0, 0, 601) & 0xFFFFL) / 65_535.0) - 0.5) * 0.55;
+		double windEast = 1.0 / Math.sqrt(1.0 + windSlope * windSlope);
+		double windNorth = windSlope * windEast;
+		double upwindBarrier = Math.max(
+				Math.max(
+						orographicPotentialAt(x - windEast * 120.0, z - windNorth * 120.0),
+						orographicPotentialAt(x - windEast * 420.0, z - windNorth * 420.0)),
+				orographicPotentialAt(x - windEast * 780.0, z - windNorth * 780.0));
+		double barrierChange = mountainMask * rangeStrength - upwindBarrier;
+		double orographicRain = Math.max(0.0, barrierChange) * 270_000.0;
+		double rainShadow = Math.max(0.0, -barrierChange) * 350_000.0;
+		int moisture = clamp(
+				(int) Math.round(oceanMoisture + orographicRain - rainShadow),
+				120_000,
+				1_000_000);
+
 		double seaLevelTemperature = 15_500.0
 				+ 3_200.0 * CoordinateNoise.sample(x / 900.0, z / 750.0, seed, 501)
 				+ 900.0 * CoordinateNoise.sample(x / 240.0, z / 260.0, seed, 502);
+		double maritimeSnowShift = (moisture - 450_000.0) * 24.0 / 550_000.0;
 		int snowLineY = clamp(
-				(int) Math.round(seaLevelTemperature / LAPSE_RATE_MILLI_DEGREES_PER_BLOCK),
+				(int) Math.round(
+						seaLevelTemperature / LAPSE_RATE_MILLI_DEGREES_PER_BLOCK - maritimeSnowShift),
 				MIN_GROUND_Y,
 				MAX_GROUND_Y);
 		int temperatureMilli = (int) Math.round(
 				seaLevelTemperature - Math.max(0, groundY - SEA_LEVEL_Y) * LAPSE_RATE_MILLI_DEGREES_PER_BLOCK);
-
-		double windwardMoisture = 850_000.0
-				+ 120_000.0 * fbm(x / 760.0, z / 620.0, seed, 510, 3, 2.0, 0.5);
-		double leewardDistance = x - rangeCenterX;
-		double rainShadow = smoothstep(0.0, 520.0, leewardDistance) * 310_000.0;
-		int moisture = clamp(
-				(int) Math.round(windwardMoisture - rainShadow),
-				80_000,
-				1_000_000);
 		int riverInfluence = clamp((int) Math.round(valleyMask * 1_000_000.0), 0, 1_000_000);
 
 		TerrainKind kind = classify(
@@ -242,6 +263,29 @@ public final class TerrainField {
 				+ 240.0 * CoordinateNoise.sample(x / 610.0, 12.3, seed, 401)
 				+ 105.0 * CoordinateNoise.sample(x / 225.0, -9.1, seed, 402)
 				+ 32.0 * CoordinateNoise.sample(x / 82.0, 3.6, seed, 403);
+	}
+
+	private double rangeCenterX(double z) {
+		return 150.0
+				+ 0.32 * z
+				+ 150.0 * CoordinateNoise.sample(z / 980.0, 4.1, seed, 301)
+				+ 55.0 * CoordinateNoise.sample(z / 320.0, -18.0, seed, 302);
+	}
+
+	private double rangeHalfWidth(double z) {
+		return 345.0 + 72.0 * CoordinateNoise.sample(z / 680.0, 8.5, seed, 303);
+	}
+
+	private double rangeStrength(double z) {
+		return clamp(
+				0.78 + 0.22 * CoordinateNoise.sample(z / 460.0, 21.0, seed, 304),
+				0.50,
+				1.0);
+	}
+
+	private double orographicPotentialAt(double x, double z) {
+		double distance = Math.abs(x - rangeCenterX(z)) / rangeHalfWidth(z);
+		return (1.0 - smoothstep(0.12, 1.28, distance)) * rangeStrength(z);
 	}
 
 	/**

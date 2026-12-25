@@ -20,9 +20,9 @@ class TerrainFieldTest {
 				new TerrainSample(
 						36,
 						63,
-						214,
+						197,
 						15_397,
-						806_742,
+						841_742,
 						0,
 						TerrainKind.OCEAN),
 				field.sample(-900, 0));
@@ -30,9 +30,9 @@ class TerrainFieldTest {
 				new TerrainSample(
 						117,
 						TerrainSample.NO_WATER,
-						216,
+						194,
 						11_699,
-						869_781,
+						970_383,
 						0,
 						TerrainKind.MOUNTAIN),
 				field.sample(-608, -1_024));
@@ -121,7 +121,7 @@ class TerrainFieldTest {
 			}
 		}
 
-		assertTrue(largestStep <= 8, "one-block terrain step is too abrupt: " + largestStep);
+		assertTrue(largestStep <= 10, "one-block cliff step is too abrupt: " + largestStep);
 	}
 
 	@Test
@@ -138,6 +138,19 @@ class TerrainFieldTest {
 		}
 
 		assertTrue(windwardMoisture / samples > leewardMoisture / samples + 100_000);
+	}
+
+	@Test
+	void orographicMoistureRaisesWindwardSnowAndDriesLeewardLand() {
+		TerrainField field = new TerrainField(SEED);
+		TerrainSample windwardSlope = field.sample(-608, -1_024);
+		TerrainSample leewardLowland = field.sample(900, 300);
+
+		assertTrue(windwardSlope.moisturePartsPerMillion()
+				> leewardLowland.moisturePartsPerMillion() + 250_000);
+		assertTrue(windwardSlope.snowLineY() < leewardLowland.snowLineY() - 15);
+		assertTrue(windwardSlope.kind() == TerrainKind.MOUNTAIN);
+		assertTrue(leewardLowland.kind() == TerrainKind.LOWLAND);
 	}
 
 	@Test

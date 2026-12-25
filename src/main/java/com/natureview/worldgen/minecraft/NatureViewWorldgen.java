@@ -13,6 +13,7 @@ import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.level.chunk.ChunkAccess;
+import net.minecraft.world.level.chunk.ProtoChunk;
 
 /**
  * Minecraft adapter for the pure-Java NatureView terrain field.
@@ -34,6 +35,9 @@ public final class NatureViewWorldgen {
 		replaceChunk(chunk, field);
 		for (BlockPos blockEntityPos : java.util.Set.copyOf(chunk.getBlockEntitiesPos())) {
 			chunk.removeBlockEntity(blockEntityPos);
+		}
+		if (chunk instanceof ProtoChunk protoChunk) {
+			protoChunk.getEntities().clear();
 		}
 		NatureViewBiomes.fill(chunk, field, registryAccess);
 		NatureViewDecorator.decorate(chunk, seed);

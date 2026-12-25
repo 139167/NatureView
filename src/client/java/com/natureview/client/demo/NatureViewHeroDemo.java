@@ -81,8 +81,8 @@ public final class NatureViewHeroDemo {
 
 			viewpoints = HeroViewpoints.forSeed(client.getSingleplayerServer().overworld().getSeed());
 			client.options.pauseOnLostFocus = false;
-			client.options.renderDistance().set(12);
-			client.options.simulationDistance().set(8);
+			client.options.renderDistance().set(16);
+			client.options.simulationDistance().set(10);
 			client.options.fov().set(84);
 			KeyMapping.click(client.options.keyToggleGui.getDefaultKey());
 			MinecraftServer server = client.getSingleplayerServer();

@@ -81,9 +81,13 @@ Minecraft frames:
 ./gradlew runClient -PnatureviewDemoClient
 ```
 
-The current vanilla-client captures are 2560 × 1440 and have no offline terrain
-overlay or shader substitution. They include the stepped-pool/waterfall river
-profile and the stratified granite, diorite, andesite, tuff and snow geology:
+The demo configuration resolves Sodium 0.9.4 and Iris 1.12.5 only for this
+isolated run, then enables the project-owned
+[`NatureView-Soft`](demo/client/shaderpacks/NatureView-Soft) shaderpack. Its
+grade is intentionally restrained: lifted midtones, moderate saturation, cool
+shadows and warm highlights, a subtle blue horizon veil, vignette and dithering.
+The 2560 × 1440 captures are real Minecraft frames with the stepped-pool river,
+wind-driven biomes and stratified granite/diorite/andesite/tuff geology:
 
 ![Snow canyon and distant peaks](docs/screenshots/m2-real-snow-canyon.webp)
 

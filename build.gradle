@@ -9,6 +9,12 @@ repositories {
 	// Loom adds the essential maven repositories to download Minecraft and libraries from automatically.
 	// See https://docs.gradle.org/current/userguide/declaring_repositories.html
 	// for more information about repositories.
+	if (providers.gradleProperty("natureviewDemoClient").isPresent()) {
+		maven {
+			name = "Modrinth"
+			url = "https://api.modrinth.com/maven"
+		}
+	}
 }
 
 loom {
@@ -31,6 +37,9 @@ loom {
 	}
 
 	if (providers.gradleProperty("natureviewDemoClient").isPresent()) {
+		tasks.named("runClient") {
+			dependsOn("prepareNatureViewDemoClient")
+		}
 		runs {
 			client {
 				client()
@@ -52,6 +61,24 @@ dependencies {
 
 	testImplementation "org.junit.jupiter:junit-jupiter:5.11.4"
 	testRuntimeOnly "org.junit.platform:junit-platform-launcher:1.11.4"
+
+	if (providers.gradleProperty("natureviewDemoClient").isPresent()) {
+		runtimeOnly "maven.modrinth:sodium:mc26.4-0.9.4-fabric"
+		runtimeOnly "maven.modrinth:iris:1.12.5+26.4.1-fabric"
+	}
+}
+
+tasks.register("prepareNatureViewDemoClient") {
+	doLast {
+		copy {
+			from("demo/client/config")
+			into("build/natureview-client-demo/config")
+		}
+		copy {
+			from("demo/client/shaderpacks")
+			into("build/natureview-client-demo/shaderpacks")
+		}
+	}
 }
 
 test {
