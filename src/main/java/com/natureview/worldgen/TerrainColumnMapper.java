@@ -64,6 +64,7 @@ public final class TerrainColumnMapper {
 					? TerrainMaterial.GRAVEL
 					: TerrainMaterial.SAND;
 			case BEACH -> TerrainMaterial.SAND;
+			case DRY_PLATEAU -> TerrainMaterial.RED_SAND;
 			case SNOW_PEAK -> slopePermille >= 1_500
 					? TerrainMaterial.STONE
 					: TerrainMaterial.SNOW_BLOCK;
@@ -94,6 +95,7 @@ public final class TerrainColumnMapper {
 		return switch (surface) {
 			case GRASS_BLOCK -> TerrainMaterial.DIRT;
 			case SAND -> TerrainMaterial.SAND;
+			case RED_SAND -> TerrainMaterial.STONE;
 			default -> TerrainMaterial.STONE;
 		};
 	}

@@ -14,6 +14,7 @@ public enum NatureViewBiomeRole {
 	PLAINS,
 	MEADOW,
 	TAIGA,
+	BADLANDS,
 	STONY_PEAKS,
 	SNOWY_SLOPES,
 	FROZEN_PEAKS

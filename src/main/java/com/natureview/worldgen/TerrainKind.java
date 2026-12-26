@@ -10,6 +10,7 @@ public enum TerrainKind {
 	LOWLAND,
 	VALLEY,
 	HIGHLAND,
+	DRY_PLATEAU,
 	MOUNTAIN,
 	SNOW_PEAK
 }

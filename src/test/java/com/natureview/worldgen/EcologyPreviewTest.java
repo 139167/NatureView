@@ -58,6 +58,10 @@ class EcologyPreviewTest {
 			return rgb(202, 183, 128);
 		}
 
+		if (sample.kind() == TerrainKind.DRY_PLATEAU) {
+			return mixRgb(rgb(143, 76, 58), rgb(209, 133, 83), (blockYBand(blockX, blockZ) % 9) / 8.0);
+		}
+
 		if (sample.kind() == TerrainKind.MOUNTAIN) {
 			if (density > 0) {
 				double strength = Math.min(1.0, density / 260_000.0);
@@ -80,6 +84,10 @@ class EcologyPreviewTest {
 
 	private static int rgb(int red, int green, int blue) {
 		return (red << 16) | (green << 8) | blue;
+	}
+
+	private static int blockYBand(int blockX, int blockZ) {
+		return Math.floorMod(blockX * 31 + blockZ * 17, 100);
 	}
 
 	private static int mixRgb(int from, int to, double amount) {

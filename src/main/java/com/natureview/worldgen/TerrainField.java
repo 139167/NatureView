@@ -105,6 +105,17 @@ public final class TerrainField {
 		double spurReach = 1.0 - smoothstep(0.58, 1.72, rangeDistance);
 		ground += spurReach * rangeStrength * (14.0 + 44.0 * mountainSpurs);
 
+		// Downwind of the range, descending dry air feeds a red-bed plateau
+		// province. Rare large drainage lines incise mesas into canyon country.
+		double leewardReach = smoothstep(rangeCenterX + 90.0, rangeCenterX + 540.0, x);
+		double dryMesaNoise = fbm(x / 500.0, z / 440.0, seed, 360, 4, 2.0, 0.52);
+		double dryMesa = smoothstep(-0.10, 0.32, dryMesaNoise);
+		double dryFracture = Math.abs(fbm(x / 230.0, z / 190.0, seed, 365, 3, 2.0, 0.5));
+		double dryCanyon = 1.0 - smoothstep(0.025, 0.15, dryFracture);
+		ground += leewardReach * (24.0 + 52.0 * dryMesa);
+		ground -= leewardReach * dryCanyon * (30.0 + 22.0 * dryMesa);
+		double dryPlateauMask = leewardReach;
+
 		double riverCenterZ = mainRiverCenterZ(x);
 		double riverDistance = Math.abs(z - riverCenterZ);
 		double upstream = smoothstep(-150.0, 900.0, inland);
@@ -201,7 +212,9 @@ public final class TerrainField {
 				coastBlend,
 				mountainMask,
 				valleyMask,
-				riverReach);
+				riverReach,
+				dryPlateauMask,
+				moisture);
 
 		return new TerrainSample(
 				groundY,
@@ -220,7 +233,9 @@ public final class TerrainField {
 			double coastBlend,
 			double mountainMask,
 			double valleyMask,
-			double riverReach) {
+			double riverReach,
+			double dryPlateauMask,
+			int moisture) {
 		if (waterSurfaceY != TerrainSample.NO_WATER) {
 			if (waterSurfaceY > SEA_LEVEL_Y || valleyMask > 0.05 || riverReach > 0.2) {
 				return TerrainKind.RIVER;
@@ -239,6 +254,10 @@ public final class TerrainField {
 
 		if (mountainMask > 0.18 && groundY >= 108) {
 			return TerrainKind.MOUNTAIN;
+		}
+
+		if (dryPlateauMask > 0.35 && moisture < 700_000 && groundY >= 72) {
+			return TerrainKind.DRY_PLATEAU;
 		}
 
 		if (valleyMask > 0.28) {

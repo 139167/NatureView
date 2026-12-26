@@ -60,6 +60,8 @@ class TerrainPreviewTest {
 			base = mixRgb(rgb(238, 244, 247), rgb(183, 202, 220), cold);
 		} else if (surface == TerrainMaterial.SAND) {
 			base = rgb(206, 188, 136);
+		} else if (surface == TerrainMaterial.RED_SAND) {
+			base = mixRgb(rgb(186, 92, 62), rgb(215, 139, 86), sample.groundY() % 27 / 27.0);
 		} else if (surface == TerrainMaterial.STONE) {
 			double altitude = Math.min(1.0, (sample.groundY() - 100) / 170.0);
 			base = mixRgb(rgb(92, 98, 90), rgb(140, 142, 142), altitude);

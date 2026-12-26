@@ -2,6 +2,7 @@ package com.natureview.worldgen.minecraft;
 
 import com.natureview.worldgen.TerrainColumnMapper;
 import com.natureview.worldgen.TerrainField;
+import com.natureview.worldgen.TerrainKind;
 import com.natureview.worldgen.TerrainMaterial;
 import com.natureview.worldgen.TerrainSample;
 import com.natureview.worldgen.RockStrata;
@@ -58,7 +59,13 @@ public final class NatureViewWorldgen {
 				int slopePermille = slopePermille(field, blockX, blockZ, sample.groundY());
 				for (int blockY = minimumY; blockY <= maximumY; blockY++) {
 					TerrainMaterial material = TerrainColumnMapper.materialAt(sample, blockY, slopePermille);
-					BlockState target = blockState(material, field.seed(), blockX, blockY, blockZ);
+					BlockState target = blockState(
+							material,
+							field.seed(),
+							blockX,
+							blockY,
+							blockZ,
+							sample.kind());
 					cursor.set(blockX, blockY, blockZ);
 					if (chunk.getBlockState(cursor) != target) {
 						chunk.setBlockState(cursor, target, 0);
@@ -81,7 +88,12 @@ public final class NatureViewWorldgen {
 			long seed,
 			int blockX,
 			int blockY,
-			int blockZ) {
+			int blockZ,
+			TerrainKind kind) {
+		if (material == TerrainMaterial.STONE && kind == TerrainKind.DRY_PLATEAU) {
+			return dryCanyonStrata(blockY).defaultBlockState();
+		}
+
 		Block block = switch (material) {
 			case AIR -> Blocks.AIR;
 			case WATER -> Blocks.WATER;
@@ -97,10 +109,25 @@ public final class NatureViewWorldgen {
 			};
 			case DIRT -> Blocks.DIRT;
 			case SAND -> Blocks.SAND;
+			case RED_SAND -> Blocks.RED_SAND;
 			case GRAVEL -> Blocks.GRAVEL;
 			case GRASS_BLOCK -> Blocks.GRASS_BLOCK;
 			case SNOW_BLOCK -> Blocks.SNOW_BLOCK;
 		};
 		return block.defaultBlockState();
+	}
+
+	private static Block dryCanyonStrata(int blockY) {
+		int band = Math.floorMod(blockY, 27);
+		if (band <= 1 || (band >= 14 && band <= 15)) {
+			return Blocks.DYED_TERRACOTTA.orange();
+		}
+		if (band == 2 || band == 8 || band == 16) {
+			return Blocks.DYED_TERRACOTTA.white();
+		}
+		if (band == 10) {
+			return Blocks.DYED_TERRACOTTA.yellow();
+		}
+		return Blocks.TERRACOTTA;
 	}
 }

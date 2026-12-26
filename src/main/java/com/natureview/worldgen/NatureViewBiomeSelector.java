@@ -42,6 +42,7 @@ public final class NatureViewBiomeSelector {
 			case HIGHLAND -> sample.moisturePartsPerMillion() >= HIGHLAND_TAIGA_MOISTURE
 					? NatureViewBiomeRole.TAIGA
 					: NatureViewBiomeRole.MEADOW;
+			case DRY_PLATEAU -> NatureViewBiomeRole.BADLANDS;
 			case LOWLAND -> selectLowland(sample);
 		};
 	}

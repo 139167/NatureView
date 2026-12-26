@@ -25,7 +25,8 @@ public final class HeroViewpoints {
 				view(field, "m2-01-snow-massif", -240, 220, 135, -78.0f, 0.0f, 6_000),
 				view(field, "m2-02-river-canyon", -500, -220, 37, -88.0f, 5.0f, 6_000),
 				view(field, "m2-03-windward-forest", -300, 260, 24, -118.0f, 4.0f, 6_000),
-				view(field, "m2-04-alpine-aerial", -250, -400, 112, -108.0f, -8.0f, 5_000));
+				view(field, "m2-04-alpine-aerial", -250, -400, 112, -108.0f, -8.0f, 5_000),
+				view(field, "m2-05-rain-shadow-badlands", 520, 280, 58, -75.0f, 3.0f, 6_000));
 	}
 
 	private static Viewpoint view(

@@ -64,6 +64,7 @@ final class NatureViewBiomes {
 			case PLAINS -> Biomes.PLAINS;
 			case MEADOW -> Biomes.MEADOW;
 			case TAIGA -> Biomes.TAIGA;
+			case BADLANDS -> Biomes.BADLANDS;
 			case STONY_PEAKS -> Biomes.STONY_PEAKS;
 			case SNOWY_SLOPES -> Biomes.SNOWY_SLOPES;
 			case FROZEN_PEAKS -> Biomes.FROZEN_PEAKS;

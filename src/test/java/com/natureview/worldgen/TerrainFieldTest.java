@@ -144,13 +144,13 @@ class TerrainFieldTest {
 	void orographicMoistureRaisesWindwardSnowAndDriesLeewardLand() {
 		TerrainField field = new TerrainField(SEED);
 		TerrainSample windwardSlope = field.sample(-608, -1_024);
-		TerrainSample leewardLowland = field.sample(900, 300);
+		TerrainSample leewardPlateau = field.sample(900, 300);
 
 		assertTrue(windwardSlope.moisturePartsPerMillion()
-				> leewardLowland.moisturePartsPerMillion() + 250_000);
-		assertTrue(windwardSlope.snowLineY() < leewardLowland.snowLineY() - 15);
+				> leewardPlateau.moisturePartsPerMillion() + 250_000);
+		assertTrue(windwardSlope.snowLineY() < leewardPlateau.snowLineY() - 15);
 		assertTrue(windwardSlope.kind() == TerrainKind.MOUNTAIN);
-		assertTrue(leewardLowland.kind() == TerrainKind.LOWLAND);
+		assertTrue(leewardPlateau.kind() == TerrainKind.DRY_PLATEAU);
 	}
 
 	@Test

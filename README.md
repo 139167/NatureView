@@ -97,6 +97,8 @@ wind-driven biomes and stratified granite/diorite/andesite/tuff geology:
 
 ![Alpine snow ridge](docs/screenshots/m2-real-alpine-ridge.webp)
 
+![Rain-shadow red-bed badlands](docs/screenshots/m2-real-rain-shadow-badlands.webp)
+
 The terrain and ecology proof is not yet the finished M2 experience: client-side
 visual polish, six fixed viewpoints, frame timing and shader/integration-pack
 work remain.

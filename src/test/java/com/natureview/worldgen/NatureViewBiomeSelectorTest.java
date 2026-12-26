@@ -26,14 +26,14 @@ class NatureViewBiomeSelectorTest {
 	}
 
 	@Test
-	void windwardLowlandBecomesForestWhileLeewardLandBecomesPlains() {
+	void windwardLowlandBecomesForestWhileLeewardLandBecomesBadlands() {
 		TerrainField field = new TerrainField(SEED);
 
 		assertEquals(
 				NatureViewBiomeRole.FOREST,
 				NatureViewBiomeSelector.roleFor(field.sample(-768, -992)));
 		assertEquals(
-				NatureViewBiomeRole.PLAINS,
+				NatureViewBiomeRole.BADLANDS,
 				NatureViewBiomeSelector.roleFor(field.sample(900, 300)));
 	}
 

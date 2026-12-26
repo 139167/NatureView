@@ -16,8 +16,8 @@ class HeroViewpointsTest {
 		TerrainField field = new TerrainField(SEED);
 		List<HeroViewpoints.Viewpoint> viewpoints = HeroViewpoints.forSeed(SEED);
 
-		assertEquals(4, viewpoints.size());
-		assertEquals(4, new HashSet<>(viewpoints.stream().map(HeroViewpoints.Viewpoint::id).toList()).size());
+		assertEquals(5, viewpoints.size());
+		assertEquals(5, new HashSet<>(viewpoints.stream().map(HeroViewpoints.Viewpoint::id).toList()).size());
 		for (HeroViewpoints.Viewpoint viewpoint : viewpoints) {
 			assertTrue(viewpoint.x() >= TerrainField.HERO_REGION_MIN_BLOCK);
 			assertTrue(viewpoint.x() <= TerrainField.HERO_REGION_MAX_BLOCK);

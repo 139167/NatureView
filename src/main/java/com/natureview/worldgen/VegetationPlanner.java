@@ -69,7 +69,7 @@ public final class VegetationPlanner {
 		}
 
 		int baseDensity = switch (sample.kind()) {
-			case OCEAN, RIVER, BEACH, SNOW_PEAK -> 0;
+			case OCEAN, RIVER, BEACH, SNOW_PEAK, DRY_PLATEAU -> 0;
 			case MOUNTAIN -> sample.groundY() <= sample.snowLineY() - 38
 					? 180_000 + (int) ((long) sample.moisturePartsPerMillion() * 80_000 / 1_000_000L)
 					: 0;

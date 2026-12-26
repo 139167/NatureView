@@ -12,6 +12,7 @@ public enum TerrainMaterial {
 	STONE,
 	DIRT,
 	SAND,
+	RED_SAND,
 	GRAVEL,
 	GRASS_BLOCK,
 	SNOW_BLOCK
